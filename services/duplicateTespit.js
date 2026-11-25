@@ -45,8 +45,12 @@ function metinBenzerlik(a, b) {
  * Aynı imzaya sahip iki soru "tam eşleşme" sayılır.
  */
 function soruImza(soru) {
-    const metin = normalize(soru.soruMetni);
-    const secenekler = (soru.secenekler || []).map(s => normalize(s.metin)).join('|');
+    // v5.0.0.0: bosluk / eslestirme sorularinda siklar yok; imzaya tipe ozel alanlar girer
+    //   (coktan secmelide ek null → imza eskisiyle birebir ayni). "Eslestiriniz." gibi ayni
+    //   genel metinli ama ogeleri farkli sorular "metin ayni" diye isaretlenmesin diye ek metne de eklenir.
+    const ek = require('./soruTipi').imzaEki(soru);
+    const metin = normalize(soru.soruMetni) + (ek !== null && soru.soruMetni ? '##' + ek : '');
+    const secenekler = ek !== null ? ek : (soru.secenekler || []).map(s => normalize(s.metin)).join('|');
     return { metin, secenekler, tam: metin + '||' + secenekler };
 }
 

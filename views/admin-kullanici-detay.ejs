@@ -144,6 +144,7 @@ function latexToHtml(s) {
 </script>
 <%# v4.17.28: yuksek cozunurluklu (hd_..._d250) soru gorsellerini eski boyutunda, keskin goster %>
 <script src="/js/hd-gorsel.js"></script>
+<script src="/js/soru-tip-goster.js"></script><%# v5.0.0.0: bosluk / eslestirme "Soruyu Gör" gorunumu %>
 </head>
 <body>
 
@@ -384,7 +385,7 @@ function latexToHtml(s) {
                 <td>
                   <%# v4.17.25: Soruyu Gör — öğrencinin yanlış seçtiği şık kırmızı, doğru şık yeşil %>
                   <% if (sb.soruMetni || sb.soruResmi || (sb.secenekler && sb.secenekler.length)) { %>
-                    <button type="button" onclick="soruGoster('<%= String(c.soruId) %>', <%= (typeof c.secilenIndex === 'number') ? c.secilenIndex : -1 %>, <%= c.dogruMu ? 'true' : 'false' %>)"
+                    <button type="button" onclick="soruGoster('<%= String(c.soruId) %>', <%= (typeof c.secilenIndex === 'number') ? c.secilenIndex : -1 %>, <%= c.dogruMu ? 'true' : 'false' %>, <%= JSON.stringify(soruTipi.gosterVerisi(sb, c.verilenCevap)) %>)"
                       style="background:#e8f0fe; color:#1a73e8; border:none; border-radius:6px; padding:4px 10px; font-size:11px; font-weight:600; cursor:pointer; white-space:nowrap;">
                       Soruyu Gör
                     </button>
@@ -447,6 +448,7 @@ soruVerileri['<%= String(c.soruId) %>'] = <%- JSON.stringify({
   dogruCevapIndex: sb.dogruCevapIndex,
   tabloBaslik: sb.tabloBaslik||[],
   sikDizilimi: sb.sikDizilimi||'dikey',
+  tip: sb.tip||'coktan', bosluklar: sb.bosluklar||[], eslestirmeSol: sb.eslestirmeSol||[], eslestirmeSag: sb.eslestirmeSag||[], // v5.0.0.0
   ders: sb.ders||'',
   konu: sb.konu||''
 }).replace(/</g, '\\u003c') %>;
@@ -474,7 +476,7 @@ soruVerileri['<%= String(c.soruId) %>'] = <%- JSON.stringify({
       // v4.17.24: secilen = ogrencinin O CEVAPTA sectigi sik (0=A..; kayit yoksa -1), dogruMuKayit = o cevabin sonucu.
       //   Yanlis cevapta secilen sik KIRMIZI, dogru sik YESIL gosterilir. Ayni soru birden fazla kez
       //   cozulmus olabilir; her satir kendi cevabini gosterir.
-      function soruGoster(id, secilen, dogruMuKayit) {
+      function soruGoster(id, secilen, dogruMuKayit, tipVeri) { // v5.0.0.0: tipVeri = { v: verilen, d: dogru mu } (yeni tipler)
         var s = soruVerileri[id];
         if (!s) return;
         secilen = (typeof secilen === 'number') ? secilen : -1;
@@ -492,7 +494,7 @@ soruVerileri['<%= String(c.soruId) %>'] = <%- JSON.stringify({
         html += oncul(s.soruOnculu3, s.soruOnculu3Resmi);
 
         // Soru metni (görsel-only sorularda boş olabilir)
-        if (s.soruMetni) html += '<div style="font-size:16px; font-weight:500; color:#202124; line-height:1.6; margin-bottom:12px;">' + s.soruMetni + '</div>';
+        if (s.soruMetni) html += '<div style="font-size:16px; font-weight:500; color:#202124; line-height:1.6; margin-bottom:12px;">' + soruTipMetin(s) + '</div>';
 
         // Soru görseli
         if (s.soruResmi) html += gorselHtml(s.soruResmi);
@@ -506,6 +508,9 @@ soruVerileri['<%= String(c.soruId) %>'] = <%- JSON.stringify({
           html += '</tr></table></div>';
         }
 
+        // v5.0.0.0: bosluk / eslestirme sorularinda siklar yerine tipe ozel gorunum (public/js/soru-tip-goster.js)
+        var _ytHtml = (window.soruTipHtml ? soruTipHtml(s, tipVeri || null) : '');
+        if (_ytHtml) { html += _ytHtml; } else {
         // Şıklar
         var gridCols = s.sikDizilimi === 'yatay' ? 'repeat(4,1fr)' : s.sikDizilimi === 'ikili' ? 'repeat(2,1fr)' : '1fr';
         html += '<div class="secenekler" style="display:grid; grid-template-columns:' + gridCols + '; gap:8px; margin-bottom:20px;">';
@@ -529,6 +534,7 @@ soruVerileri['<%= String(c.soruId) %>'] = <%- JSON.stringify({
         // Doğru cevap özet satırı
         var dogCevap = s.secenekler && s.secenekler[s.dogruCevapIndex];
         html += '<div style="background:#e8f5e9; border:1px solid #a5d6a7; border-radius:10px; padding:10px 14px; font-size:13px; color:#2e7d32; font-weight:500;">✓ Doğru cevap: <b>' + harfler[s.dogruCevapIndex] + '</b> şıkkı</div>';
+        } // v5.0.0.0: coktan secmeli gorunumu sonu
 
         // v4.5.8: Önce içeriği yaz ve modalı AÇ; matematik render'ı sonra ve
         // try/catch içinde yap — render hatası modalın açılmasını engellemesin.

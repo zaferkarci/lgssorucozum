@@ -14,6 +14,11 @@ const SoruSchema = new mongoose.Schema({
     yayinTarih: { type: Date, default: null },
     tabloBaslik: [String],
     dogruCevapIndex: Number,
+    // v5.0.0.0: Soru tipi — 'coktan' (varsayilan, eski sorular) | 'bosluk' | 'eslestirme'. Ayrinti: services/soruTipi.js
+    tip: { type: String, default: 'coktan' },
+    bosluklar: [{ _id: false, cevaplar: [String] }],   // bosluk: [[n]] yer tutucusunun kabul edilen cevaplari
+    eslestirmeSol: [String],                           // eslestirme: sol ogeler
+    eslestirmeSag: [String],                           // eslestirme: eslestirmeSag[i] = eslestirmeSol[i]'nin dogru esi; fazlasi celdirici
     cozulmeSayisi: { type: Number, default: 0 },
     dogruSayisi: { type: Number, default: 0 },
     ortalamaSure: { type: Number, default: 0 },

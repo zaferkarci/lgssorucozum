@@ -20,6 +20,7 @@ const ReferansKodu = require('../models/ReferansKodu');
 const Unite = require('../models/Unite');
 const KonuIzin = require('../models/KonuIzin');
 const { analizModundaMi } = require('../services/analizDurumu');
+const soruTipi = require('../services/soruTipi'); // v5.0.0.0: coktan / bosluk / eslestirme
 const Kurum = require('../models/Kurum');
 const KurumUyelikIstek = require('../models/KurumUyelikIstek');
 const KurumSinif = require('../models/KurumSinif');
@@ -813,7 +814,7 @@ router.get('/panel/:kullaniciAdi', oturumKontrol, async (req, res) => {
 
     const soruIdleri = [...new Set(tumCevaplar.map(c => String(c.soruId)))];
     const cevapSorular = soruIdleri.length > 0
-        ? await Soru.find({ _id: { $in: soruIdleri } }, 'ders unite konu sinif soruNo soruMetni soruOnculu1 soruOnculu1Resmi soruOnculu2 soruOnculu2Resmi soruOnculu3 soruOnculu3Resmi soruResmi secenekler dogruCevapIndex tabloBaslik sikDizilimi _id').lean()
+        ? await Soru.find({ _id: { $in: soruIdleri } }, 'ders unite konu sinif soruNo soruMetni soruOnculu1 soruOnculu1Resmi soruOnculu2 soruOnculu2Resmi soruOnculu3 soruOnculu3Resmi soruResmi secenekler dogruCevapIndex tabloBaslik sikDizilimi tip bosluklar eslestirmeSol eslestirmeSag _id').lean()
         : [];
     const soruBilgiMap = {};
     cevapSorular.forEach(s => { soruBilgiMap[String(s._id)] = s; });
@@ -1443,12 +1444,15 @@ router.post('/cevap', oturumKontrol, async (req, res) => {
         // HİÇBİR ŞEY KAYDEDİLMEZ. CevapKaydi yok, puan yok, süre yok, zorluk
         // güncellenmez. Aynı soru tekrar tekrar cevaplanabilir.
         if (k && k.rol === 'demo' && s) {
-            const demoDogru = parseInt(secilenIndex) === s.dogruCevapIndex;
+            // v5.0.0.0: tipe gore degerlendirme (coktan secmelide eskisiyle ayni sonuc)
+            const demoDeg = soruTipi.cevapDegerlendir(s, req.body, kullaniciAdi);
+            const demoDogru = demoDeg.dogruMu;
             const zD = (typeof s.zorlukKatsayisi === 'number') ? s.zorlukKatsayisi : 3;
             const demoIdx = req.body.idx != null ? req.body.idx : req.query.idx;
             return res.redirect('/panel/' + encodeURIComponent(kullaniciAdi) +
                 '?mod=soru&basla=true&sonuc=' + (demoDogru ? 'dogru' : 'yanlis') +
                 '&z=' + encodeURIComponent(zD.toFixed(1)) +
+                (demoDeg.toplamParca ? '&dp=' + demoDeg.dogruParca + '-' + demoDeg.toplamParca : '') +
                 (demoIdx != null ? '&idx=' + encodeURIComponent(demoIdx) : ''));
         }
         // v4.16.6: Cift-POST korumasi (idempotency). Ayni kullanici+soru icin son
@@ -1487,7 +1491,10 @@ router.post('/cevap', oturumKontrol, async (req, res) => {
 
         if (s && k) {
             const T_ogr = Math.max(parseInt(gecenSure) || 1, 1);
-            const dogruMu = parseInt(secilenIndex) === s.dogruCevapIndex;
+            // v5.0.0.0: dogru/yanlis tipe gore services/soruTipi.js'ten (coktan: secilenIndex === dogruCevapIndex, eskisi gibi).
+            //   Yeni tiplerde hepsi dogruysa dogru; puan formulu degismez.
+            const degerlendirme = soruTipi.cevapDegerlendir(s, req.body, kullaniciAdi);
+            const dogruMu = degerlendirme.dogruMu;
             let kazanilanPuan = 0;
 
             // v4.4.0: Bu soru daha önce geçilmiş mi? Eğer evetse:
@@ -1603,8 +1610,8 @@ router.post('/cevap', oturumKontrol, async (req, res) => {
             let analizCevabiMi = false;
             try { analizCevabiMi = await analizModundaMi(k); } catch (e) { analizCevabiMi = false; }
             // v4.17.24: Ogrencinin sectigi sik kaydedilir (gecerli aralikta degilse null)
-            const _secim = parseInt(secilenIndex);
-            const secilenSik = (Number.isInteger(_secim) && _secim >= 0 && _secim < ((s.secenekler || []).length || 4)) ? _secim : null;
+            // v5.0.0.0: secim dogrulamasi soruTipi.cevapDegerlendir icinde (yeni tiplerde null)
+            const secilenSik = degerlendirme.secilenIndex;
             await new CevapKaydi({
                 soruId: soruId,
                 kullaniciAdi: kullaniciAdi,
@@ -1613,7 +1620,8 @@ router.post('/cevap', oturumKontrol, async (req, res) => {
                 kazanilanPuan: kazanilanPuan,
                 ikinciKezMi: ikinciKezMi,
                 analiz: analizCevabiMi,
-                secilenIndex: secilenSik
+                secilenIndex: secilenSik,
+                verilenCevap: degerlendirme.verilenCevap
             }).save();
 
             // v4.4.0: Soru çözüldüyse gecilenSorular listesinden sil
@@ -1634,7 +1642,8 @@ router.post('/cevap', oturumKontrol, async (req, res) => {
             const zDeg = (typeof s.zorlukKatsayisi === 'number') ? s.zorlukKatsayisi : 3;
             const sonucParam = dogruMu ? 'dogru' : 'yanlis';
             return res.redirect('/panel/' + encodeURIComponent(kullaniciAdi) +
-                '?basla=true&sonuc=' + sonucParam + '&z=' + encodeURIComponent(zDeg.toFixed(1)));
+                '?basla=true&sonuc=' + sonucParam + '&z=' + encodeURIComponent(zDeg.toFixed(1)) +
+                (degerlendirme.toplamParca ? '&dp=' + degerlendirme.dogruParca + '-' + degerlendirme.toplamParca : ''));
         }
         res.redirect('/panel/' + encodeURIComponent(kullaniciAdi) + '?basla=true');
     } catch (err) { res.status(500).send("Hata: " + err.message); }

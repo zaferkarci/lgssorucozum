@@ -716,6 +716,8 @@ function oturumKontrol(req, res, next) {
     next();
 }
 app.locals.oturumKontrol = oturumKontrol;
+// v5.0.0.0: Soru tipleri (coktan / bosluk / eslestirme) — EJS sablonlarinda soruTipi.metinGoster(...) vb.
+app.locals.soruTipi = require('./services/soruTipi');
 
 // v4.4.2: Toplam puan görüntüleme helper'ı — tüm EJS sayfalarında kullanılır.
 // DB'de uzun ondalıklı saklanan puanları en fazla 4 basamak ondalıkla gösterir.

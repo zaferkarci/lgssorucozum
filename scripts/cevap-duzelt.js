@@ -76,6 +76,8 @@ async function main() {
 
     const s = await Soru.findOne({ soruNo: SORU_NO }).lean();
     if (!s) { console.log('Soru ' + SORU_NO + ' bulunamadi.'); await mongoose.disconnect(); return; }
+    // v5.0.0.0: Bu arac yalniz coktan secmeli sorular icindir (bosluk / eslestirmede sik yok)
+    if (s.tip && s.tip !== 'coktan') { console.log('Soru ' + SORU_NO + ' coktan secmeli degil (' + s.tip + '); bu arac kullanilamaz.'); await mongoose.disconnect(); return; }
     const dIdx = s.dogruCevapIndex;
     const sec = s.secenekler || [];
     console.log('SORU ' + SORU_NO + ' | ' + [s.sinif ? s.sinif + '. sinif' : '', s.ders, s.konu].filter(Boolean).join(' / '));

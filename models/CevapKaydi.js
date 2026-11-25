@@ -22,7 +22,10 @@ const CevapKaydiSchema = new mongoose.Schema({
     // v4.17.24: Ogrencinin SECTIGI sik (0=A, 1=B, 2=C, 3=D). Ogretmenin "Soruyu Gor" penceresinde
     //   yanlis cevapta secilen sik KIRMIZI gosterilir (dogru sik yesil kalir). Bu alan eklenmeden
     //   once cozulen kayitlarda yoktur (null/tanimsiz) — secim sonradan ogrenilemez.
-    secilenIndex: { type: Number, default: null }
+    secilenIndex: { type: Number, default: null },
+    // v5.0.0.0: Yeni soru tiplerinde ogrencinin verdigi cevap. bosluk: her boslugun yazilan metni;
+    //   eslestirme: her sol oge icin secilen sag ogenin ASIL indexi ("-1" = bos). Coktan secmelide yoktur.
+    verilenCevap: { type: [String], default: undefined }
 });
 
 // Compound index — ham puan hesabı için (soruId + dogruMu)

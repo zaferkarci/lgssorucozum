@@ -1,0 +1,214 @@
+<%# v5.0.0.0: Bosluk doldurma / eslestirme cevap alani (services/soruTipi.js).
+    Parametreler: soru, kullaniciAdi, cevapli (true: dogru cevaplar gosterilir — moderator / ogretmen ornegi), demoIdx (demo navigasyonu).
+    Cozum formunda dogru cevaplar SAYFAYA YAZILMAZ: eslestirmede yalniz ekrandaki sira gonderilir. %>
+<% var _T = soruTipi; var _tip = _T.tipAl(soru); var _cevapli = (typeof cevapli !== 'undefined') && cevapli; %>
+<style>
+  .bosluk-yer { display:inline-block; min-width:70px; padding:0 6px; margin:0 2px; border-bottom:2px solid #1a73e8; color:#1a73e8; font-weight:600; }
+  .bosluk-cevapli { border-bottom-color:#43a047; color:#2e7d32; background:#f1f8e9; border-radius:4px 4px 0 0; }
+  .yt-satir { display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+  .yt-no { flex-shrink:0; min-width:34px; height:30px; border-radius:8px; background:#e8f0fe; color:#1a73e8; font-weight:700; display:inline-flex; align-items:center; justify-content:center; font-size:13px; }
+  .yt-giris { flex:1; min-width:160px; max-width:340px; padding:10px 12px; font-size:16px; border:1.5px solid #c6dafc; border-radius:10px; }
+  .yt-giris:focus { outline:none; border-color:#1a73e8; box-shadow:0 0 0 3px rgba(26,115,232,0.15); }
+  .yt-uyari { font-size:11px; color:#c62828; display:none; width:100%; padding-left:44px; }
+  .yt-sag-liste { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:6px; margin-bottom:14px; }
+  .yt-sag-oge { padding:8px 12px; border:1.5px solid #ffe0b2; background:#fffaf3; border-radius:10px; font-size:14px; }
+  .yt-harf { display:inline-block; min-width:22px; font-weight:700; color:#e65100; }
+  .yt-sol { flex:1; min-width:140px; padding:10px 12px; background:#f8f9fa; border-radius:10px; font-size:14px; font-weight:500; }
+  .yt-secim { flex:1 1 180px; min-width:150px; max-width:100%; padding:10px; font-size:15px; border:1.5px solid #ffcc80; border-radius:10px; background:white; }
+  /* v5.0.0.1: cizgiyle eslestirme */
+  .yt-ipucu { font-size:12px; color:#777; margin:0 0 10px; }
+  .yt-cizgi { position:relative; display:grid; grid-template-columns:1fr 1fr; column-gap:44px; align-items:start; }
+  .yt-svg { position:absolute; left:0; top:0; pointer-events:none; overflow:visible; z-index:2; }
+  .yt-kolon { display:flex; flex-direction:column; gap:8px; }
+  .yt-k { position:relative; display:flex; align-items:center; gap:8px; padding:10px 12px; min-height:44px; box-sizing:border-box; border:2px solid #e0e0e0; border-radius:12px; background:white; font-size:14px; cursor:pointer; user-select:none; -webkit-tap-highlight-color:transparent; transition:border-color .15s, background .15s, transform .1s; }
+  .yt-k:active { transform:scale(.98); }
+  .yt-k-sol { background:#f8f9fa; }
+  .yt-k-sag { background:#fffaf3; border-color:#ffe0b2; }
+  .yt-k.secili { border-color:#1a73e8; background:#e8f0fe; box-shadow:0 0 0 3px rgba(26,115,232,.18); }
+  .yt-k.bagli { background:white; }
+  .yt-k-metin { flex:1; min-width:0; overflow-wrap:anywhere; }
+  .yt-k .yt-no { min-width:26px; height:26px; font-size:12px; }
+  .yt-nokta { position:absolute; top:50%; width:14px; height:14px; margin-top:-7px; border-radius:50%; background:white; border:3px solid #bdbdbd; box-sizing:border-box; z-index:3; touch-action:none; }
+  .yt-k-sol .yt-nokta { right:-9px; cursor:crosshair; }
+  .yt-k-sag .yt-nokta { left:-9px; }
+  .yt-k-sol .yt-nokta::after { content:''; position:absolute; inset:-12px; }   /* parmak icin genis tutma alani */
+  .yt-k.bagli .yt-nokta { border-color:var(--renk); background:var(--renk); }
+  .yt-k.secili .yt-nokta { border-color:#1a73e8; }
+  .yt-esles-uyari { display:none; margin-top:10px; font-size:12px; color:#c62828; text-align:center; }
+  .yt-esles-uyari.goster { display:block; }
+  @media (max-width:420px) { .yt-cizgi { column-gap:34px; } .yt-k { font-size:13px; padding:8px 9px; gap:6px; } }
+  .yt-gonder { display:block; margin:16px auto 0; padding:12px 36px; font-size:15px; font-weight:700; color:white; background:#1a73e8; border:none; border-radius:10px; cursor:pointer; }
+  .yt-dogru-kutu { background:#e8f5e9; border:1px solid #a5d6a7; border-radius:10px; padding:10px 14px; font-size:13px; color:#2e7d32; }
+</style>
+<% if (_tip === 'bosluk') { var _bl = soru.bosluklar || []; var _ytVar = _T.yerTutucular(soru.soruMetni).length > 0; %>
+  <% if (_cevapli) { %>
+    <div class="yt-dogru-kutu">
+      <b>✓ Kabul edilen cevaplar</b>
+      <% _bl.forEach(function (b, i) { %>
+        <div style="margin-top:4px;"><b>(<%= i + 1 %>)</b> <%= (b.cevaplar || []).join('  •  ') %></div>
+      <% }); %>
+    </div>
+  <% } else { %>
+    <form method="POST" action="/cevap" class="yt-form" style="margin:0;" onsubmit="if (!ytKontrol(this)) return false; document.getElementById('gsYeni').value = saniye; try { localStorage.removeItem(SORU_KEY); } catch (e) {}">
+      <input type="hidden" name="kullaniciAdi" value="<%= kullaniciAdi %>">
+      <input type="hidden" name="soruId" value="<%= soru._id %>">
+      <input type="hidden" name="gecenSure" id="gsYeni" value="0">
+      <% if (typeof demoIdx !== 'undefined' && demoIdx !== null) { %><input type="hidden" name="idx" value="<%= demoIdx %>"><% } %>
+      <% _bl.forEach(function (b, i) { %>
+        <div class="yt-satir">
+          <span class="yt-no"><%= _ytVar ? '(' + (i + 1) + ')' : '✏️' %></span>
+          <input type="text" name="bosluk<%= i %>" class="yt-giris" maxlength="<%= _T.SINIR.KARAKTER %>" required
+                 autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"
+                 placeholder="<%= _ytVar ? (i + 1) + '. boşluğun cevabı' : 'Cevabını yaz' %> (en çok <%= _T.SINIR.KELIME %> kelime)" oninput="ytKelime(this)">
+          <span class="yt-uyari">En çok <%= _T.SINIR.KELIME %> kelime yazabilirsin.</span>
+        </div>
+      <% }); %>
+      <button type="submit" class="yt-gonder">Cevabı Gönder</button>
+    </form>
+  <% } %>
+<% } else if (_tip === 'eslestirme') { var _ek = _T.eslestirmeEkran(soru, kullaniciAdi); %>
+  <% if (_cevapli) { var _sagA = soru.eslestirmeSag || []; %>
+    <div class="yt-dogru-kutu">
+      <b>✓ Doğru eşleşmeler</b>
+      <% _ek.sol.forEach(function (sol, i) { %>
+        <div style="margin-top:4px;"><b><%= i + 1 %>.</b> <%- sol %> → <%- _sagA[i] %></div>
+      <% }); %>
+      <% if (_sagA.length > _ek.sol.length) { %>
+        <div style="margin-top:6px; color:#8d6e63;">Çeldiriciler: <%- _sagA.slice(_ek.sol.length).join(' • ') %></div>
+      <% } %>
+    </div>
+  <% } else { %>
+    <%# v5.0.0.1: Eslestirme — cizgiyle eslestirme. Soldaki ogeye dokun, sonra sagdaki esine dokun (ya da noktadan surukle).
+        Formda yine yalniz ekrandaki SIRA gider (gizli esles<i> alanlari); sunucu tarafi degismedi. %>
+    <form method="POST" action="/cevap" class="yt-form" style="margin:0;" onsubmit="if (!ytKontrol(this)) return false; document.getElementById('gsYeni').value = saniye; try { localStorage.removeItem(SORU_KEY); } catch (e) {}">
+      <input type="hidden" name="kullaniciAdi" value="<%= kullaniciAdi %>">
+      <input type="hidden" name="soruId" value="<%= soru._id %>">
+      <input type="hidden" name="gecenSure" id="gsYeni" value="0">
+      <% if (typeof demoIdx !== 'undefined' && demoIdx !== null) { %><input type="hidden" name="idx" value="<%= demoIdx %>"><% } %>
+      <% _ek.sol.forEach(function (sol, i) { %><input type="hidden" name="esles<%= i %>" class="yt-esles" value=""><% }); %>
+      <p class="yt-ipucu">👆 Soldakine dokun, sonra sağdaki eşine dokun. Çizgiyi silmek için öğeye tekrar dokun.</p>
+      <div class="yt-cizgi" id="ytCizgi">
+        <svg class="yt-svg" aria-hidden="true"></svg>
+        <div class="yt-kolon">
+          <% _ek.sol.forEach(function (sol, i) { %>
+            <div class="yt-k yt-k-sol" data-i="<%= i %>" role="button" tabindex="0"><span class="yt-no"><%= i + 1 %></span><span class="yt-k-metin"><%- sol %></span><span class="yt-nokta"></span></div>
+          <% }); %>
+        </div>
+        <div class="yt-kolon">
+          <% _ek.sag.forEach(function (x) { %>
+            <div class="yt-k yt-k-sag" data-poz="<%= x.poz %>" role="button" tabindex="0"><span class="yt-nokta"></span><span class="yt-harf"><%= x.harf %>)</span><span class="yt-k-metin"><%- x.metin %></span></div>
+          <% }); %>
+        </div>
+      </div>
+      <div class="yt-esles-uyari">Tüm öğeleri eşleştir (<span class="yt-esles-sayac">0</span> / <%= _ek.sol.length %>).</div>
+      <button type="submit" class="yt-gonder">Cevabı Gönder</button>
+    </form>
+    <script>
+    (function () {
+      var kap = document.getElementById('ytCizgi'); if (!kap) return;
+      var svg = kap.querySelector('.yt-svg'), form = kap.closest('form');
+      var RENK = ['#1a73e8', '#e8710a', '#188038', '#a142f4', '#d93025', '#12b5cb', '#c26401', '#5f6368'];
+      var NS = 'http://www.w3.org/2000/svg';
+      var sollar = [].slice.call(kap.querySelectorAll('.yt-k-sol')), saglar = [].slice.call(kap.querySelectorAll('.yt-k-sag'));
+      var esles = {}, secili = null, yeni = null, surukle = null;
+      function sagEl(poz) { return saglar.filter(function (e) { return e.getAttribute('data-poz') === String(poz); })[0]; }
+      function uc(el, sagMi) {
+        var r = el.getBoundingClientRect(), k = kap.getBoundingClientRect();
+        return { x: (sagMi ? r.left : r.right) - k.left, y: r.top - k.top + r.height / 2 };
+      }
+      function yol(a, b, renk, kesik) {
+        var dx = Math.max(24, (b.x - a.x) / 2), p = document.createElementNS(NS, 'path');
+        p.setAttribute('d', 'M' + a.x + ',' + a.y + ' C' + (a.x + dx) + ',' + a.y + ' ' + (b.x - dx) + ',' + b.y + ' ' + b.x + ',' + b.y);
+        p.setAttribute('fill', 'none'); p.setAttribute('stroke', renk); p.setAttribute('stroke-width', '3.5'); p.setAttribute('stroke-linecap', 'round');
+        if (kesik) p.setAttribute('stroke-dasharray', '6 6');
+        svg.appendChild(p); return p;
+      }
+      function ciz() {
+        svg.setAttribute('width', kap.offsetWidth); svg.setAttribute('height', kap.offsetHeight); svg.innerHTML = '';
+        sollar.forEach(function (e) { e.classList.remove('bagli', 'secili'); e.style.borderColor = ''; e.style.removeProperty('--renk'); });
+        saglar.forEach(function (e) { e.classList.remove('bagli'); e.style.borderColor = ''; e.style.removeProperty('--renk'); });
+        var n = 0;
+        Object.keys(esles).forEach(function (i) {
+          var L = sollar[i], R = sagEl(esles[i]); if (!L || !R) return;
+          var renk = RENK[i % RENK.length]; n++;
+          [L, R].forEach(function (e) { e.classList.add('bagli'); e.style.borderColor = renk; e.style.setProperty('--renk', renk); });
+          var p = yol(uc(L, false), uc(R, true), renk);
+          if (String(yeni) === String(i) && p.getTotalLength) {   // yeni cizgi: cizilerek gelsin
+            var u = p.getTotalLength(); p.style.strokeDasharray = u; p.style.strokeDashoffset = u;
+            p.getBoundingClientRect(); p.style.transition = 'stroke-dashoffset .35s ease-out'; p.style.strokeDashoffset = 0;
+          }
+        });
+        yeni = null;
+        if (secili !== null) sollar[secili].classList.add('secili');
+        if (surukle && surukle.hareket) yol(uc(sollar[surukle.i], false), surukle.uc, RENK[surukle.i % RENK.length], true);
+        form.querySelectorAll('.yt-esles').forEach(function (inp, i) { inp.value = esles[i] != null ? esles[i] : ''; });
+        var s = form.querySelector('.yt-esles-sayac'); if (s) s.textContent = n;
+        if (n === sollar.length) form.querySelector('.yt-esles-uyari').classList.remove('goster');
+      }
+      function bagla(i, poz) {
+        Object.keys(esles).forEach(function (j) { if (String(esles[j]) === String(poz)) delete esles[j]; });
+        esles[i] = poz; yeni = i; secili = null;
+        if (navigator.vibrate) try { navigator.vibrate(15); } catch (e) {}
+      }
+      function solTik(i) {
+        if (esles[i] != null) { delete esles[i]; secili = i; }
+        else secili = (secili === i) ? null : i;
+        ciz();
+      }
+      function sagTik(poz) {
+        if (secili !== null) bagla(secili, poz);
+        else Object.keys(esles).forEach(function (j) { if (String(esles[j]) === String(poz)) delete esles[j]; });
+        ciz();
+      }
+      sollar.forEach(function (e, i) {
+        e.addEventListener('click', function () { if (surukle && surukle.bitti) { surukle = null; return; } solTik(i); });
+        e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); solTik(i); } });
+        // Noktadan surukleyerek cizgi cekme (telefonda sayfa kaymasin diye yalniz noktada)
+        var nk = e.querySelector('.yt-nokta');
+        nk.addEventListener('pointerdown', function (ev) {
+          ev.preventDefault(); ev.stopPropagation(); nk.setPointerCapture(ev.pointerId);
+          surukle = { i: i, hareket: false, uc: { x: 0, y: 0 } };
+        });
+        nk.addEventListener('pointermove', function (ev) {
+          if (!surukle) return; var k = kap.getBoundingClientRect();
+          surukle.hareket = true; surukle.uc = { x: ev.clientX - k.left, y: ev.clientY - k.top }; ciz();
+        });
+        nk.addEventListener('pointerup', function (ev) {
+          if (!surukle) return;
+          var hedef = document.elementFromPoint(ev.clientX, ev.clientY), R = hedef && hedef.closest && hedef.closest('.yt-k-sag');
+          var hareket = surukle.hareket; surukle = { bitti: true };
+          if (R) bagla(i, R.getAttribute('data-poz')); else if (!hareket) { surukle = { bitti: true }; solTik(i); return; }
+          ciz();
+        });
+      });
+      saglar.forEach(function (e) {
+        e.addEventListener('click', function () { sagTik(e.getAttribute('data-poz')); });
+        e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); sagTik(e.getAttribute('data-poz')); } });
+      });
+      window.addEventListener('resize', ciz);
+      kap.querySelectorAll('img').forEach(function (im) { im.addEventListener('load', ciz); });
+      setTimeout(ciz, 0); setTimeout(ciz, 800);   // gorseller / MathJax yerlesince
+    })();
+    </script>
+  <% } %>
+<% } %>
+<% if (!_cevapli) { %>
+<script>
+  function ytKelime(el) {
+    var n = el.value.trim() ? el.value.trim().split(/\s+/).length : 0;
+    var fazla = n > <%= _T.SINIR.KELIME %>;
+    el.setCustomValidity(fazla ? 'En çok <%= _T.SINIR.KELIME %> kelime yazabilirsin.' : '');
+    var u = el.parentNode.querySelector('.yt-uyari'); if (u) u.style.display = fazla ? 'block' : 'none';
+  }
+  function ytKontrol(f) {
+    var ok = true;
+    // v5.0.0.1: eslestirmede tum sol ogeler baglanmis olmali
+    var bos = [].filter.call(f.querySelectorAll('.yt-esles'), function (x) { return x.value === ''; }).length;
+    var u = f.querySelector('.yt-esles-uyari');
+    if (bos) { if (u) u.classList.add('goster'); return false; }
+    f.querySelectorAll('.yt-giris').forEach(function (el) { ytKelime(el); if (!el.checkValidity()) ok = false; });
+    if (!ok && f.reportValidity) f.reportValidity();
+    return ok;
+  }
+</script>
+<% } %>

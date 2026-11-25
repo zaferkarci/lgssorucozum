@@ -77,6 +77,7 @@ document.addEventListener('DOMContentLoaded', function() {
 <%# v4.17.28: yuksek cozunurluklu (hd_..._d250) soru gorsellerini eski boyutunda, keskin goster %>
 <script src="/js/hd-gorsel.js"></script>
 <script src="/js/gorsel-buyut.js"></script>
+<script src="/js/soru-tip-goster.js"></script><%# v5.0.0.0 %>
 </head>
 <body class="panel-body">
 
@@ -826,6 +827,17 @@ function escHtml(str) {
         </div>
         <p style="font-size:11px; color:#666; margin:6px 0 0;">Taslak ve Duraklatıldı durumundaki sorular kullanıcılara gösterilmez.</p>
       </div>
+      <%# v5.0.0.0: Soru tipi — coktan secmeli / bosluk doldurma / eslestirme (services/soruTipi.js) %>
+      <% var _tip = (editSoru && editSoru.tip) || 'coktan'; %>
+      <div style="background:#eef4ff; border:1px solid #c6dafc; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
+        <label class="form-label" style="display:block; margin-bottom:6px;">🧩 Soru Tipi</label>
+        <select name="tip" id="se_tip" class="input-sm" onchange="tipDegisti()" style="min-width:220px;">
+          <option value="coktan" <%= _tip === 'coktan' ? 'selected' : '' %>>Çoktan Seçmeli (4 şık)</option>
+          <option value="bosluk" <%= _tip === 'bosluk' ? 'selected' : '' %>>Boşluk Doldurma</option>
+          <option value="eslestirme" <%= _tip === 'eslestirme' ? 'selected' : '' %>>Eşleştirme</option>
+        </select>
+        <p style="font-size:11px; color:#666; margin:6px 0 0;">Yeni tiplerde tüm boşluklar / eşleşmeler doğruysa soru doğru sayılır; puan formülü aynıdır.</p>
+      </div>
       <div style="display:flex; justify-content:space-between; align-items:center;">
         <label class="form-label">Öncül 1</label>
       </div>
@@ -996,7 +1008,7 @@ function escHtml(str) {
       </div>
       <textarea name="soruMetni" id="soruMetni" placeholder="Soru Metni (HTML desteklenir)" class="input" style="height:80px;" required><%= editSoru ? editSoru.soruMetni : '' %></textarea>
       <div id="onizleme" style="display:none; background:#fffbe6; border:1px solid #f0c040; border-radius:6px; padding:10px; margin-bottom:10px; font-size:15px;"></div>
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+      <div id="coktanDizilim" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
         <div>
           Şık Dizilimi:
           <select name="sikDizilimi" class="input-sm">
@@ -1044,6 +1056,53 @@ function escHtml(str) {
           </div>
         <% } %>
       </div>
+
+      <%# v5.0.0.0: Bosluk doldurma ve eslestirme alanlari (tip secimine gore gorunur) %>
+      <div id="boslukAlani" style="display:none; background:#f9fbe7; border:1px solid #dce775; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
+        <p style="margin:0 0 6px; font-weight:600;">✏️ Boşluk Cevapları</p>
+        <p style="font-size:12px; color:#555; margin:0 0 6px;">
+          Soru metninde boşlukların yerine <b>[[1]]</b>, <b>[[2]]</b> … yazın
+          <button type="button" class="toolbar-btn" onclick="boslukEkle()" style="padding:1px 8px; font-size:11px;">➕ Sıradaki boşluğu metne ekle</button><br>
+          Her satır bir boşluk: 1. satır [[1]]'in cevabı, 2. satır [[2]]'nin… Birden çok doğru yazım varsa <b>|</b> ile ayırın.
+          Cevaplar en çok <b>2 kelime</b>; büyük/küçük harf ve baştaki/sondaki boşluklar önemsizdir.
+          Tek boşluklu soruda yer tutucu yazmazsanız cevap kutusu sorunun altında çıkar.
+        </p>
+        <textarea name="boslukCevaplari" id="boslukCevaplari" class="input" style="height:80px;" placeholder="klorofil | klorofil pigmenti&#10;oksijen"><%= editSoru ? (editSoru.bosluklar || []).map(function(b){ return (b.cevaplar || []).join(' | '); }).join('\n') : '' %></textarea>
+      </div>
+      <div id="eslesAlani" style="display:none; background:#fff3e0; border:1px solid #ffcc80; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
+        <p style="margin:0 0 6px; font-weight:600;">🔗 Eşleştirme</p>
+        <p style="font-size:12px; color:#555; margin:0 0 6px;">
+          Her satır bir öğe. Sol sütunun <b>1. satırı</b> sağ sütunun <b>1. satırıyla</b> eşleşir, 2. satır 2. satırla…
+          Sağ sütuna fazladan yazdığınız satırlar <b>çeldiricidir</b>. Öğrenci sağ sütunu karışık sırada görür.
+          Sol 2–8 öğe, sağ en çok 10 öğe.
+        </p>
+        <div class="mobil-tekkolon" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div><label class="form-label">Sol sütun</label>
+            <textarea name="eslesSol" id="eslesSol" class="input" style="height:140px;" placeholder="Kalp&#10;Akciğer&#10;Böbrek"><%= editSoru ? (editSoru.eslestirmeSol || []).join('\n') : '' %></textarea></div>
+          <div><label class="form-label">Sağ sütun (doğru eşler aynı sırada, sonra çeldiriciler)</label>
+            <textarea name="eslesSag" id="eslesSag" class="input" style="height:140px;" placeholder="Kanı pompalar&#10;Gaz alışverişi yapar&#10;Kanı süzer&#10;Sindirim enzimi salgılar"><%= editSoru ? (editSoru.eslestirmeSag || []).join('\n') : '' %></textarea></div>
+        </div>
+      </div>
+      <script>
+      // v5.0.0.0: tip secimine gore alanlari goster; gizli alanlarin girisleri devre disi (zorunlu sik kontrolu takilmasin)
+      function tipDegisti() {
+        var tip = (document.getElementById('se_tip') || {}).value || 'coktan';
+        var coktan = tip === 'coktan';
+        [document.querySelector('.siklar'), document.getElementById('coktanDizilim')].forEach(function (el) {
+          if (!el) return;
+          el.style.display = coktan ? '' : 'none';
+          el.querySelectorAll('input, select, textarea, button').forEach(function (x) { x.disabled = !coktan; });
+        });
+        document.getElementById('boslukAlani').style.display = tip === 'bosluk' ? '' : 'none';
+        document.getElementById('eslesAlani').style.display = tip === 'eslestirme' ? '' : 'none';
+      }
+      function boslukEkle() {
+        var ta = document.getElementById('soruMetni'); if (!ta) return;
+        var en = 0; (ta.value.match(/\[\[(\d{1,2})\]\]/g) || []).forEach(function (m) { en = Math.max(en, parseInt(m.slice(2), 10)); });
+        ekle('soruMetni', '[[' + (en + 1) + ']]', 0);
+      }
+      document.addEventListener('DOMContentLoaded', tipDegisti);
+      </script>
 
       <!-- Tablo Şıkkı Oluşturucu Modal -->
       <div id="tabloModal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000; align-items:center; justify-content:center;">

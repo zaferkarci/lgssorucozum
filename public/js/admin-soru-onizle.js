@@ -9,7 +9,10 @@ function _soruOnizleHtml(s){
       if (s.soruOnculu2Resmi) html += '<div style="text-align:center; margin-bottom:8px;"><img src="' + s.soruOnculu2Resmi + '" onclick="event.stopPropagation();gorselBuyut(this.src)" style="max-width:100%; max-height:65vh; border-radius:8px; cursor:zoom-in;"></div>';
       if (s.soruOnculu3) html += '<div style="background:transparent; padding:10px; border-radius:6px; margin-bottom:8px; font-size:14px; white-space:pre-wrap;">' + s.soruOnculu3 + '</div>';
       if (s.soruOnculu3Resmi) html += '<div style="text-align:center; margin-bottom:10px;"><img src="' + s.soruOnculu3Resmi + '" onclick="event.stopPropagation();gorselBuyut(this.src)" style="max-width:100%; max-height:65vh; border-radius:8px; cursor:zoom-in;"></div>';
-      html += '<h3 style="font-size:17px; margin:12px 0; white-space:pre-wrap;">' + s.soruMetni + '</h3>';
+      html += '<h3 style="font-size:17px; margin:12px 0; white-space:pre-wrap;">' + (window.soruTipMetin ? soruTipMetin(s) : s.soruMetni) + '</h3>';
+      // v5.0.0.0: bosluk doldurma / eslestirme — siklar yerine cevap anahtari (public/js/soru-tip-goster.js)
+      var _yt = window.soruTipHtml ? soruTipHtml(s, null, true) : '';
+      if (_yt) return html + _yt;
       if (s.tabloBaslik && s.tabloBaslik.length > 0) {
         html += '<div style="margin-bottom:4px;"><table style="border-collapse:collapse; font-size:13px; table-layout:fixed;"><tr><td style="padding:3px 0; width:48px;"></td>';
         for (var tb = 0; tb < s.tabloBaslik.length; tb++) {
