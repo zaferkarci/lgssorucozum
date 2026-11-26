@@ -119,7 +119,7 @@
     </details>
     <div class="nd-not" style="margin-top:10px;">
       <b>Puanı (e-Okul):</b> Proje ortalaması ile ders etkinliği (DEK) ortalaması ayrı alınıp ikiye bölünür (proje yoksa yalnız DEK ortalaması),
-      sonuç sınav notlarıyla toplanıp <i>sınav sayısı + 1</i>'e bölünür. <b>Boş sınav ve DEK notları 0 sayılır</b>; proje yalnız girildiyse hesaba katılır.
+      sonuç sınav notlarıyla toplanıp <i>sınav sayısı + 1</i>'e bölünür. <b>Boş sınav ve DEK notları 0 sayılır</b>; sınıfta hiç kimsenin notu girilmemiş sınav (ör. henüz yapılmamış 2. Sınav) <b>hesaba katılmaz</b>; proje yalnız girildiyse hesaba katılır.
       Kırmızı hücre: seçili sütunda notu henüz girilmemiş öğrenci. Notu girilen öğrenci <b>Enter</b>'a basınca alttaki gruba geçer.
     </div>
   </div>
@@ -175,7 +175,11 @@ if (DEFTER) (function () {
   function alanlar() { return NotHesap.kullanilanAlanlar(DEFTER); }
   if (alanlar().indexOf(aktif) === -1) aktif = alanlar()[0];
   function bos(o, a) { return o.n[a] == null; }
-  function sayilir(a) { return a[0] === 's' || a[0] === 'd'; }   // bos = 0 olan sutunlar
+  // v5.0.1.1: sinifta hic notu girilmemis sinav hesaba katilmaz → o sutunun boslari 0 sayilmaz
+  var DURUM = NotHesap.sinifDurumu(DEFTER.ogrenciler, DEFTER);
+  function durumYenile() { var eski = JSON.stringify(DURUM); DURUM = NotHesap.sinifDurumu(DEFTER.ogrenciler, DEFTER); return eski !== JSON.stringify(DURUM); }
+  function hesapDisi(a) { return a[0] === 's' && DURUM.sinavVar[a] === false; }
+  function sayilir(a) { return (a[0] === 's' && !hesapDisi(a)) || a[0] === 'd'; }   // bos = 0 olan sutunlar
 
   function puanSinif(p) { return p >= 70 ? 'p-iyi' : p >= 50 ? 'p-orta' : 'p-dusuk'; }
   function fmt(x) { return x == null ? '—' : x.toFixed(2).replace('.', ','); }
@@ -191,7 +195,7 @@ if (DEFTER) (function () {
   window.aktifSec = function (a) { aktif = a; try { localStorage.setItem(AKTIF_ANAHTAR, a); } catch (e) {} ciz(); var ilk = document.querySelector('input[data-alan="' + a + '"]'); if (ilk) ilk.focus(); };
 
   function satir(o, sira) {
-    var h = NotHesap.hesapla(o.n, DEFTER);
+    var h = NotHesap.hesapla(o.n, DEFTER, DURUM);
     var t = '<tr data-o="' + o._id + '"><td class="sira">' + sira + '</td><td class="no">' + esc(o.okulNo) + '</td><td class="ad">' + esc(o.ad) + '</td>';
     alanlar().forEach(function (a) {
       var v = o.n[a], cls = '';
@@ -205,9 +209,11 @@ if (DEFTER) (function () {
   }
 
   function ciz(odak) {
+    durumYenile();
     var al = alanlar(), n = al.length;
     var bas = '<tr><th>#</th><th>No</th><th style="text-align:left;">Adı Soyadı</th>' +
-      al.map(function (a) { return '<th class="' + (a === aktif ? 'aktif-sutun' : '') + '">' + NotHesap.BASLIK[a] + '</th>'; }).join('') +
+      al.map(function (a) { return '<th class="' + (a === aktif ? 'aktif-sutun' : '') + '">' + NotHesap.BASLIK[a] +
+        (hesapDisi(a) ? '<div style="font-size:10px; font-weight:400; opacity:.85;" title="Sınıfta henüz kimsenin notu yok; ortalamaya katılmıyor">hesap dışı</div>' : '') + '</th>'; }).join('') +
       '<th>Proje-DEK Ort.</th><th>Puanı</th><th></th></tr>';
     var eksik = DEFTER.ogrenciler.filter(function (o) { return bos(o, aktif); }).sort(function (a, b) { return turkce(a.ad, b.ad); });
     var tamam = DEFTER.ogrenciler.filter(function (o) { return !bos(o, aktif); }).sort(function (a, b) { return turkce(a.ad, b.ad); });
@@ -221,7 +227,7 @@ if (DEFTER) (function () {
       tamam.forEach(function (o) { g += satir(o, sira++); });
     }
     // Sinif ortalamasi (tum ogrenciler; bos sinav/DEK 0)
-    var top = 0; DEFTER.ogrenciler.forEach(function (o) { top += NotHesap.hesapla(o.n, DEFTER).puan; });
+    var top = 0; DEFTER.ogrenciler.forEach(function (o) { top += NotHesap.hesapla(o.n, DEFTER, DURUM).puan; });
     var ort = DEFTER.ogrenciler.length ? top / DEFTER.ogrenciler.length : null;
     var sutOrt = al.map(function (a) {
       var v = DEFTER.ogrenciler.map(function (o) { return o.n[a]; }).filter(function (x) { return x != null; });
@@ -249,7 +255,8 @@ if (DEFTER) (function () {
       if (!j.ok) { o.n[a] = eski; mesaj('Kaydedilemedi: ' + (j.hata || ''), true); ciz(); return; }
       mesaj('✓ ' + o.ad + ' · ' + NotHesap.BASLIK[a] + ': ' + (v.deger == null ? 'silindi' : String(v.deger).replace('.', ',')));
     }).catch(function (e) { o.n[a] = eski; mesaj('Kaydedilemedi: ' + e.message, true); ciz(); });
-    if (sonra) sonra(); else { var el = tr.querySelector('.puan'); if (el) { var h = NotHesap.hesapla(o.n, DEFTER); el.textContent = fmt(h.puan); el.className = 'puan ' + puanSinif(h.puan); tr.querySelector('.hesap').textContent = fmt(h.ara); } }
+    if (!sonra && durumYenile()) { setTimeout(function () { ciz(); }, 0); return true; }
+    if (sonra) sonra(); else { var el = tr.querySelector('.puan'); if (el) { var h = NotHesap.hesapla(o.n, DEFTER, DURUM); el.textContent = fmt(h.puan); el.className = 'puan ' + puanSinif(h.puan); tr.querySelector('.hesap').textContent = fmt(h.ara); } }
     return true;
   }
 

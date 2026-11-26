@@ -4,6 +4,8 @@
 //   toplanip (sinav sayisi + 1)'e bolunur.
 //   Zafer'in karari: BOS sinav / DEK notu 0 sayilir (ortalamaya dahil). Proje yalniz girildiyse hesaba katilir
 //   (e-Okul'da "varsa proje").
+//   v5.0.1.1: Sinifta HIC KIMSENIN notu girilmemis sinav (henuz yapilmamis sinav) hesaba katilmaz: 0 sayilmaz,
+//   boleni de buyutmez. Sutuna tek not girilince o sinav herkes icin hesaba girer (bos kalanlar 0).
 const ALANLAR = ['s1', 's2', 'p1', 'p2', 'd1', 'd2', 'd3'];
 const BASLIK = { s1: '1.Sınav', s2: '2.Sınav', p1: '1.Proje', p2: '2.Proje', d1: '1.Ders Et.Kat.', d2: '2.Ders Et.Kat.', d3: '3.Ders Et.Kat.' };
 
@@ -19,13 +21,27 @@ function kullanilanAlanlar(ayar) {
     return l;
 }
 
-function hesapla(n, ayar) {
+// Sinif genelinde hangi sinav sutunlarina en az bir not girilmis
+function sinifDurumu(ogrenciler, ayar) {
+    const sS = Math.max(1, Math.min(2, (ayar || {}).sinavSayisi || 2)), sinavVar = {};
+    for (let i = 1; i <= sS; i++) {
+        sinavVar['s' + i] = (ogrenciler || []).some(function (o) { return o && o.n && sayiMi(o.n['s' + i]); });
+    }
+    return { sinavVar: sinavVar };
+}
+
+// durum (istege bagli): sinifDurumu(...) sonucu. Verilmezse tum sinavlar sayilir.
+function hesapla(n, ayar, durum) {
     n = n || {}; const a = ayar || {};
     const sS = Math.max(1, Math.min(2, a.sinavSayisi || 2));
     const dS = Math.max(1, Math.min(3, a.dekSayisi || 3));
     const pS = Math.max(0, Math.min(2, a.projeSayisi == null ? 2 : a.projeSayisi));
-    let sinavTop = 0;
-    for (let i = 1; i <= sS; i++) sinavTop += sayiMi(n['s' + i]) ? n['s' + i] : 0;   // bos = 0
+    let sinavTop = 0, sinavAdet = 0;
+    for (let i = 1; i <= sS; i++) {
+        if (durum && durum.sinavVar && !durum.sinavVar['s' + i]) continue;      // sinifta hic girilmemis sinav: hesap disi
+        sinavAdet++;
+        sinavTop += sayiMi(n['s' + i]) ? n['s' + i] : 0;                         // bos = 0
+    }
     let dekTop = 0;
     for (let i = 1; i <= dS; i++) dekTop += sayiMi(n['d' + i]) ? n['d' + i] : 0;      // bos = 0
     const dekOrt = dekTop / dS;
@@ -33,7 +49,7 @@ function hesapla(n, ayar) {
     for (let i = 1; i <= pS; i++) if (sayiMi(n['p' + i])) projeler.push(n['p' + i]);   // yalniz girilen proje
     const projeOrt = projeler.length ? projeler.reduce(function (x, y) { return x + y; }, 0) / projeler.length : null;
     const ara = projeOrt == null ? dekOrt : (projeOrt + dekOrt) / 2;
-    const puan = (sinavTop + ara) / (sS + 1);
+    const puan = (sinavTop + ara) / (sinavAdet + 1);
     return { dekOrt: yuvarla(dekOrt), projeOrt: yuvarla(projeOrt), ara: yuvarla(ara), puan: yuvarla(puan) };
 }
 
@@ -47,4 +63,4 @@ function degerAl(x) {
     return { deger: Math.round(v * 100) / 100 };
 }
 
-module.exports = { ALANLAR, BASLIK, kullanilanAlanlar, hesapla, degerAl, yuvarla };
+module.exports = { ALANLAR, BASLIK, kullanilanAlanlar, sinifDurumu, hesapla, degerAl, yuvarla };

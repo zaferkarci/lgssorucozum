@@ -144,7 +144,7 @@ router.post('/admin/not-defteri/not', async (req, res) => {
         o.n[b.alan] = v.deger;
         d.markModified('ogrenciler'); d.guncelleme = new Date();
         await d.save();
-        res.json({ ok: true, deger: v.deger, hesap: notHesap.hesapla(o.n, d) });
+        res.json({ ok: true, deger: v.deger, hesap: notHesap.hesapla(o.n, d, notHesap.sinifDurumu(d.ogrenciler, d)) });
     } catch (err) {
         console.error('[not-defteri not]', err.message);
         res.status(500).json({ hata: err.message });
@@ -230,12 +230,13 @@ router.get('/admin/not-defteri/excel', async (req, res) => {
             const alanlar = notHesap.kullanilanAlanlar(d);
             const rows = [['Ders Adı:', d.ders, '', 'Sınıf:', d.sinif, d.donem || ''], [],
                 ['Sıra', 'Okul No', 'Adı Soyadı'].concat(alanlar.map(function (a) { return notHesap.BASLIK[a]; }), ['Proje-Ders Etk. Ort.', 'Puanı'])];
+            const durum = notHesap.sinifDurumu(d.ogrenciler, d);   // v5.0.1.1: sinifta hic girilmemis sinav hesap disi
             d.ogrenciler.slice().sort(function (a, b) { return turkce(a.ad, b.ad); }).forEach(function (o, i) {
-                const h = notHesap.hesapla(o.n, d);
+                const h = notHesap.hesapla(o.n, d, durum);
                 rows.push([i + 1, o.okulNo, o.ad].concat(alanlar.map(function (a) { return o.n && o.n[a] != null ? o.n[a] : null; }), [h.ara, h.puan]));
             });
             rows.push([]);
-            rows.push(['• Puanı = (sınavlar + (Proje ort. + Ders Etk. ort.) / 2) / (sınav sayısı + 1); proje yoksa yalnız Ders Etk. ort. Boş sınav ve ders etkinliği notu 0 sayılır.']);
+            rows.push(['• Puanı = (sınavlar + (Proje ort. + Ders Etk. ort.) / 2) / (sınav sayısı + 1); proje yoksa yalnız Ders Etk. ort. Boş sınav ve ders etkinliği notu 0 sayılır; sınıfta hiç notu girilmemiş sınav hesaba katılmaz.']);
             const ws = XLSX.utils.aoa_to_sheet(rows);
             ws['!cols'] = [{ wch: 5 }, { wch: 8 }, { wch: 28 }].concat(alanlar.map(function () { return { wch: 11 }; }), [{ wch: 12 }, { wch: 9 }]);
             XLSX.utils.book_append_sheet(wb, ws, (d.sinif + ' ' + d.ders).replace(/[\\\/\?\*\[\]:]/g, ' ').slice(0, 31));
