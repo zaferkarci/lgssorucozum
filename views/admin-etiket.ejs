@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Etiket Yazdır — Admin</title>
+<link rel="stylesheet" href="/style.css">
+<%# v5.0.0.4: Etiket Yazdir — A4 8'li hazir etiket sayfasi. Kullanilan etiketler isaretlenir, o alanlara hicbir sey basilmaz.
+    Gorseller sunucuya gonderilmez; yalniz bu tarayicida tutulur ve yazdirilir. %>
+<style>
+  body { padding:20px; max-width:1100px; margin:0 auto; background:#f5f6f8; }
+  .et-ust { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px; }
+  .et-ust h2 { margin:0; }
+  .et-ana { display:grid; grid-template-columns:minmax(280px, 460px) 1fr; gap:20px; align-items:start; }
+  @media (max-width:820px) { .et-ana { grid-template-columns:1fr; } }
+  .et-kart { background:white; border-radius:12px; padding:14px 16px; box-shadow:0 1px 6px rgba(0,0,0,.06); margin-bottom:14px; }
+  .et-sayfa { position:relative; width:100%; aspect-ratio:210 / 297; background:white; border:1px solid #cfd6de; border-radius:4px; box-shadow:0 4px 18px rgba(0,0,0,.10); overflow:hidden; }
+  .et-hucre { position:absolute; box-sizing:border-box; border:1.5px dashed #c5cbd3; border-radius:6px; display:flex; align-items:center; justify-content:center; cursor:pointer; overflow:hidden; background:#fcfcfd; transition:border-color .12s, box-shadow .12s; }
+  .et-hucre:hover { border-color:#1a73e8; }
+  .et-hucre.secili { border:2.5px solid #1a73e8; box-shadow:0 0 0 3px rgba(26,115,232,.2); z-index:2; }
+  .et-hucre.kullanildi { border-style:solid; border-color:#bdbdbd; background:repeating-linear-gradient(135deg, #eceff1 0 8px, #f7f8f9 8px 16px); cursor:pointer; }
+  .et-hucre.gorselli { border-style:solid; border-color:#43a047; background:white; }
+  .et-hucre img { width:100%; height:100%; display:block; }
+  .et-no { position:absolute; top:4px; left:5px; font-size:10px; font-weight:700; color:#90a4ae; background:rgba(255,255,255,.85); border-radius:4px; padding:0 4px; z-index:1; }
+  .et-ipucu { font-size:11px; color:#90a4ae; text-align:center; line-height:1.4; padding:4px; }
+  .et-rozet { position:absolute; bottom:4px; right:5px; font-size:10px; font-weight:700; border-radius:6px; padding:1px 6px; z-index:1; }
+  .et-rozet.basilacak { background:#43a047; color:white; }
+  .et-rozet.kullanildi { background:#78909c; color:white; }
+  .et-sayac { display:flex; gap:8px; flex-wrap:wrap; font-size:13px; }
+  .et-sayac span { padding:4px 10px; border-radius:20px; background:#f1f3f4; }
+  .et-dugme { display:inline-flex; align-items:center; gap:6px; padding:9px 14px; border-radius:8px; border:1px solid #dadce0; background:white; font-size:14px; cursor:pointer; color:#202124; }
+  .et-dugme:hover { background:#f8f9fa; }
+  .et-dugme.ana { background:#1a73e8; border-color:#1a73e8; color:white; font-weight:600; }
+  .et-dugme.ana:hover { background:#1765cc; }
+  .et-dugme:disabled { opacity:.45; cursor:not-allowed; }
+  .et-dugme.tehlike { color:#c62828; }
+  .et-islemler { display:flex; flex-direction:column; gap:8px; }
+  .et-islemler .et-dugme { justify-content:flex-start; }
+  .et-onizle { width:100%; aspect-ratio:99.1 / 67.7; border:1px solid #eee; border-radius:8px; background:#fafafa; display:flex; align-items:center; justify-content:center; overflow:hidden; margin-bottom:10px; }
+  .et-onizle img { width:100%; height:100%; }
+  .et-kip { display:flex; gap:6px; margin-bottom:8px; }
+  .et-kip label { flex:1; text-align:center; padding:7px; border:1px solid #dadce0; border-radius:8px; cursor:pointer; font-size:13px; }
+  .et-kip input { display:none; }
+  .et-kip input:checked + span { color:#1a73e8; font-weight:700; }
+  .et-kip label:has(input:checked) { border-color:#1a73e8; background:#e8f0fe; }
+  .et-ayar { display:grid; grid-template-columns:1fr 90px; gap:6px 10px; align-items:center; font-size:13px; }
+  .et-ayar input { padding:6px 8px; border:1px solid #cfd6de; border-radius:6px; font-size:13px; width:100%; box-sizing:border-box; }
+  .et-not { font-size:12px; color:#777; line-height:1.5; }
+  .et-modal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:3000; align-items:center; justify-content:center; padding:16px; }
+  .et-modal-ic { background:white; border-radius:14px; padding:20px; max-width:420px; width:100%; }
+  #etDurumMesaj { font-size:12px; color:#43a047; min-height:16px; }
+
+  /* Yazdirma: yalniz #baski gorunur, sayfa A4, kenar boslugu yok */
+  #baski { display:none; }
+  @page { size:A4 portrait; margin:0; }
+  @media print {
+    html, body { margin:0 !important; padding:0 !important; background:white !important; max-width:none !important; }
+    body > *:not(#baski) { display:none !important; }
+    #baski { display:block !important; position:relative; width:210mm; height:296.5mm; overflow:hidden; }
+    .bs-hucre { position:absolute; box-sizing:border-box; overflow:hidden; }
+    .bs-hucre img { width:100%; height:100%; display:block; }
+    .bs-test { border:0.2mm solid #000; }
+    .bs-test-no { position:absolute; top:2mm; left:2mm; font:bold 9pt sans-serif; }
+    .bs-test-arti { position:absolute; left:50%; top:50%; width:10mm; height:10mm; margin:-5mm 0 0 -5mm; }
+    .bs-test-arti::before, .bs-test-arti::after { content:''; position:absolute; background:#000; }
+    .bs-test-arti::before { left:50%; top:0; bottom:0; width:0.2mm; }
+    .bs-test-arti::after { top:50%; left:0; right:0; height:0.2mm; }
+    .bs-test-yazi { position:absolute; bottom:2mm; left:0; right:0; text-align:center; font:8pt sans-serif; color:#444; }
+  }
+</style>
+</head>
+<body>
+
+<div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:14px;">
+  <a href="/admin/not-defteri" style="padding:8px 14px; border-radius:20px; background:white; border:1px solid #dadce0; color:#3c4043; text-decoration:none; font-size:14px;">📒 Not Defteri</a>
+  <a href="/admin/etiket" style="padding:8px 14px; border-radius:20px; background:#1a73e8; border:1px solid #1a73e8; color:white; text-decoration:none; font-size:14px; font-weight:600;">🏷️ Etiket Yazdır</a>
+</div>
+<div class="et-ust">
+  <div>
+    <h2>🏷️ Etiket Yazdır</h2>
+    <div class="et-not">A4 hazır etiket sayfası · kullanılan etiketleri işaretle, kalanlara görsel bas.</div>
+  </div>
+  <a href="/admin?mod=sifirla" class="et-dugme">← Admin</a>
+</div>
+
+<div class="et-ana">
+  <div>
+    <div class="et-sayfa" id="etSayfa"></div>
+    <div class="et-not" style="margin-top:8px; text-align:center;">Etikete tıkla → sağdan işlem seç. Görseli etiketin üstüne sürükleyip bırakabilir ya da etiket seçiliyken <b>Ctrl+V</b> ile yapıştırabilirsin.</div>
+  </div>
+
+  <div>
+    <div class="et-kart">
+      <div class="et-sayac" id="etSayac"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+        <button class="et-dugme ana" id="etYazdir" onclick="yazdir(false)">🖨️ Yazdır</button>
+        <button class="et-dugme" onclick="yazdir(true)" title="Düz A4 kâğıda etiket çerçevelerini basar; etiket sayfasının üstüne koyup ışığa tutarak hizayı kontrol edersin">🧪 Hizalama testi</button>
+        <button class="et-dugme tehlike" onclick="yeniSayfa()">📄 Yeni etiket sayfası</button>
+      </div>
+      <div id="etDurumMesaj" style="margin-top:8px;"></div>
+    </div>
+
+    <div class="et-kart" id="etPanel"></div>
+
+    <div class="et-kart">
+      <details>
+        <summary style="cursor:pointer; font-weight:600;">⚙️ Ölçüler ve yazıcı ayarı</summary>
+        <div class="et-not" style="margin:8px 0;">Varsayılan: A4, 2 × 4 etiket, 99,1 × 67,7 mm. Hizalama testinde baskı kayıksa <b>kaydırma</b> değerlerini değiştir (mm, + sağa / + aşağı).</div>
+        <div class="et-ayar" id="etAyar"></div>
+        <button class="et-dugme" style="margin-top:10px;" onclick="varsayilanOlcu()">↺ Varsayılan ölçüler</button>
+      </details>
+      <div class="et-not" style="margin-top:10px;">
+        <b>Yazdırırken:</b> Ölçek <b>%100 / Varsayılan</b> (Sayfaya sığdır kapalı), kenar boşlukları <b>Yok</b>, üst/alt bilgi kapalı.
+        Görseller sunucuya yüklenmez; sayfayı yenilersen seçtiğin görseller gider, kullanılan etiketler kayıtlı kalır.
+      </div>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="etDosya" accept="image/*" style="display:none">
+
+<div class="et-modal" id="etModal">
+  <div class="et-modal-ic">
+    <h3 style="margin:0 0 8px;">Yazdırma tamam mı?</h3>
+    <p class="et-not" id="etModalMetin" style="font-size:14px; color:#444;"></p>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px; flex-wrap:wrap;">
+      <button class="et-dugme" onclick="modalKapat()">Hayır, basılmadı</button>
+      <button class="et-dugme ana" onclick="basilanlariIsaretle()">✓ Evet, kullanıldı işaretle</button>
+    </div>
+  </div>
+</div>
+
+<div id="baski"></div>
+
+<script>
+var DURUM = <%- JSON.stringify(durum) %>;
+var VARSAYILAN = { sutun:2, satir:4, genislik:99.1, yukseklik:67.7, ustKenar:13.1, solKenar:4.65, yatayAralik:2.5, dikeyAralik:0, kaydirX:0, kaydirY:0, icBosluk:2 };
+var AYAR_ADLARI = [
+  ['genislik', 'Etiket genişliği (mm)'], ['yukseklik', 'Etiket yüksekliği (mm)'],
+  ['sutun', 'Sütun sayısı'], ['satir', 'Satır sayısı'],
+  ['ustKenar', 'Üst kenar (mm)'], ['solKenar', 'Sol kenar (mm)'],
+  ['yatayAralik', 'Sütunlar arası (mm)'], ['dikeyAralik', 'Satırlar arası (mm)'],
+  ['kaydirX', 'Yazıcı kaydırma → (mm)'], ['kaydirY', 'Yazıcı kaydırma ↓ (mm)'],
+  ['icBosluk', 'Görsel iç boşluğu (mm)']
+];
+var gorseller = {};      // index -> { src, kip: 'sigdir' | 'doldur' }
+var secili = 0;
+var sonBasilan = [];
+
+function adet() { return DURUM.ayar.sutun * DURUM.ayar.satir; }
+function konum(i, kaydirmaDahil) {
+  var a = DURUM.ayar, r = Math.floor(i / a.sutun), c = i % a.sutun;
+  return { x: a.solKenar + c * (a.genislik + a.yatayAralik) + (kaydirmaDahil ? a.kaydirX : 0),
+           y: a.ustKenar + r * (a.yukseklik + a.dikeyAralik) + (kaydirmaDahil ? a.kaydirY : 0),
+           w: a.genislik, h: a.yukseklik };
+}
+function mesaj(m) { var e = document.getElementById('etDurumMesaj'); e.textContent = m; clearTimeout(mesaj.t); mesaj.t = setTimeout(function () { e.textContent = ''; }, 2500); }
+
+function kaydet(ek) {
+  var govde = Object.assign({ kullanilan: DURUM.kullanilan, ayar: DURUM.ayar }, ek || {});
+  return fetch('/admin/etiket/kaydet', { method:'POST', credentials:'same-origin', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(govde) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (j.ok) { DURUM = j.durum; mesaj('✓ Kaydedildi'); } else mesaj('Kaydedilemedi: ' + (j.hata || '')); return j; })
+    .catch(function (e) { mesaj('Kaydedilemedi: ' + e.message); });
+}
+
+function ciz() {
+  var sayfa = document.getElementById('etSayfa'); sayfa.innerHTML = '';
+  for (var i = 0; i < adet(); i++) {
+    var k = konum(i, false), h = document.createElement('div');
+    var kul = !!DURUM.kullanilan[i], g = gorseller[i];
+    h.className = 'et-hucre' + (kul ? ' kullanildi' : g ? ' gorselli' : '') + (i === secili ? ' secili' : '');
+    h.style.left = (k.x / 210 * 100) + '%'; h.style.top = (k.y / 297 * 100) + '%';
+    h.style.width = (k.w / 210 * 100) + '%'; h.style.height = (k.h / 297 * 100) + '%';
+    h.innerHTML = '<span class="et-no">' + (i + 1) + '</span>';
+    if (kul) h.innerHTML += '<div class="et-ipucu" style="color:#607d8b; font-weight:600;">✓ Kullanıldı</div>';
+    else if (g) {
+      var pad = (DURUM.ayar.icBosluk / DURUM.ayar.genislik * 100) + '%';
+      h.innerHTML += '<div style="position:absolute; inset:0; padding:' + pad + '; box-sizing:border-box;"><img src="' + g.src + '" style="object-fit:' + (g.kip === 'doldur' ? 'cover' : 'contain') + ';"></div><span class="et-rozet basilacak">🖨️ basılacak</span>';
+    } else h.innerHTML += '<div class="et-ipucu">+ görsel</div>';
+    (function (n) {
+      h.onclick = function () { secili = n; ciz(); };
+      h.ondragover = function (e) { e.preventDefault(); };
+      h.ondrop = function (e) { e.preventDefault(); secili = n; var f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) dosyaOku(f); };
+    })(i);
+    sayfa.appendChild(h);
+  }
+  sayacCiz(); panelCiz();
+}
+
+function sayacCiz() {
+  var kul = 0, bas = 0, n = adet();
+  for (var i = 0; i < n; i++) { if (DURUM.kullanilan[i]) kul++; else if (gorseller[i]) bas++; }
+  document.getElementById('etSayac').innerHTML =
+    '<span>⬜ Boş: <b>' + (n - kul - bas) + '</b></span><span style="background:#e8f5e9;">🖨️ Basılacak: <b>' + bas + '</b></span>' +
+    '<span style="background:#eceff1;">✓ Kullanılmış: <b>' + kul + '</b></span>' +
+    (DURUM.bitenSayfa ? '<span>📄 Biten sayfa: <b>' + DURUM.bitenSayfa + '</b></span>' : '');
+  document.getElementById('etYazdir').disabled = bas === 0;
+}
+
+function panelCiz() {
+  var p = document.getElementById('etPanel'), i = secili, kul = !!DURUM.kullanilan[i], g = gorseller[i];
+  var h = '<div style="font-weight:700; margin-bottom:10px;">Etiket ' + (i + 1) + ' <span class="et-not" style="font-weight:400;">· ' +
+          (kul ? 'kullanılmış' : g ? 'basılacak' : 'boş') + '</span></div>';
+  if (kul) {
+    h += '<div class="et-not" style="margin-bottom:10px;">Bu etiket kullanılmış; yazdırırken bu alana hiçbir şey basılmaz.</div>' +
+         '<div class="et-islemler"><button class="et-dugme" onclick="kullanildiDegistir(' + i + ', false)">↩️ Kullanılmadı olarak işaretle</button></div>';
+  } else {
+    if (g) {
+      h += '<div class="et-onizle"><img src="' + g.src + '" style="object-fit:' + (g.kip === 'doldur' ? 'cover' : 'contain') + ';"></div>' +
+           '<div class="et-kip"><label><input type="radio" name="kip" ' + (g.kip !== 'doldur' ? 'checked' : '') + ' onchange="kipSec(\'sigdir\')"><span>Sığdır (tamamı görünsün)</span></label>' +
+           '<label><input type="radio" name="kip" ' + (g.kip === 'doldur' ? 'checked' : '') + ' onchange="kipSec(\'doldur\')"><span>Doldur (kenarları kırp)</span></label></div>';
+    }
+    h += '<div class="et-islemler">' +
+         '<button class="et-dugme" onclick="document.getElementById(\'etDosya\').click()">🖼️ ' + (g ? 'Görseli değiştir' : 'Görsel seç') + '</button>' +
+         (g ? '<button class="et-dugme" onclick="gorselKaldir()">✕ Görseli kaldır</button>' : '<div class="et-not">ya da bir görseli kopyalayıp <b>Ctrl+V</b> ile yapıştır</div>') +
+         '<button class="et-dugme" onclick="kullanildiDegistir(' + i + ', true)">✓ Kullanıldı olarak işaretle</button></div>';
+  }
+  p.innerHTML = h;
+}
+
+function dosyaOku(f) {
+  if (!f || !/^image\//.test(f.type)) { mesaj('Yalnız görsel dosyası seçilebilir.'); return; }
+  if (DURUM.kullanilan[secili]) { mesaj('Bu etiket kullanılmış; önce "kullanılmadı" yap.'); return; }
+  var r = new FileReader();
+  r.onload = function () { gorseller[secili] = { src: r.result, kip: (gorseller[secili] || {}).kip || 'sigdir' }; ciz(); };
+  r.readAsDataURL(f);
+}
+document.getElementById('etDosya').onchange = function () { if (this.files[0]) dosyaOku(this.files[0]); this.value = ''; };
+document.addEventListener('paste', function (e) {
+  if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  var items = (e.clipboardData && e.clipboardData.items) || [];
+  for (var i = 0; i < items.length; i++) if (items[i].type.indexOf('image/') === 0) { dosyaOku(items[i].getAsFile()); e.preventDefault(); return; }
+});
+function kipSec(k) { if (gorseller[secili]) { gorseller[secili].kip = k; ciz(); } }
+function gorselKaldir() { delete gorseller[secili]; ciz(); }
+function kullanildiDegistir(i, d) {
+  DURUM.kullanilan[i] = d; if (d) delete gorseller[i];
+  if (d) { for (var j = 1; j <= adet(); j++) { var n = (i + j) % adet(); if (!DURUM.kullanilan[n]) { secili = n; break; } } }
+  ciz(); kaydet();
+}
+function yeniSayfa() {
+  if (!confirm('Yeni etiket sayfası takıldı mı? Tüm etiketler "boş" olarak işaretlenecek.')) return;
+  gorseller = {}; secili = 0;
+  kaydet({ islem: 'yeni-sayfa' }).then(ciz);
+}
+
+function ayarCiz() {
+  var a = DURUM.ayar, h = '';
+  AYAR_ADLARI.forEach(function (x) {
+    h += '<label for="ay_' + x[0] + '">' + x[1] + '</label><input id="ay_' + x[0] + '" type="number" step="' + (x[0] === 'sutun' || x[0] === 'satir' ? '1' : '0.1') + '" value="' + a[x[0]] + '" onchange="ayarDegisti()">';
+  });
+  document.getElementById('etAyar').innerHTML = h;
+}
+function ayarDegisti() {
+  AYAR_ADLARI.forEach(function (x) { var v = parseFloat(document.getElementById('ay_' + x[0]).value); if (Number.isFinite(v)) DURUM.ayar[x[0]] = v; });
+  var n = adet(); while (DURUM.kullanilan.length < n) DURUM.kullanilan.push(false); DURUM.kullanilan.length = n;
+  if (secili >= n) secili = 0;
+  ciz(); kaydet().then(ayarCiz);
+}
+function varsayilanOlcu() { DURUM.ayar = Object.assign({}, VARSAYILAN, { kaydirX: DURUM.ayar.kaydirX, kaydirY: DURUM.ayar.kaydirY }); ayarCiz(); ayarDegisti(); }
+
+// Yazdir: kullanilan etiketlere ve bos etiketlere HICBIR SEY basilmaz.
+function yazdir(test) {
+  var b = document.getElementById('baski'), a = DURUM.ayar, h = '';
+  sonBasilan = [];
+  for (var i = 0; i < adet(); i++) {
+    var k = konum(i, true), st = 'left:' + k.x + 'mm; top:' + k.y + 'mm; width:' + k.w + 'mm; height:' + k.h + 'mm;';
+    if (test) {
+      h += '<div class="bs-hucre bs-test" style="' + st + '"><span class="bs-test-no">' + (i + 1) + '</span><span class="bs-test-arti"></span><span class="bs-test-yazi">' + k.w + ' × ' + k.h + ' mm</span></div>';
+    } else if (!DURUM.kullanilan[i] && gorseller[i]) {
+      var g = gorseller[i];
+      h += '<div class="bs-hucre" style="' + st + ' padding:' + a.icBosluk + 'mm;"><img src="' + g.src + '" style="object-fit:' + (g.kip === 'doldur' ? 'cover' : 'contain') + ';"></div>';
+      sonBasilan.push(i);
+    }
+  }
+  b.innerHTML = h;
+  var imgs = b.querySelectorAll('img'), kalan = imgs.length;
+  function bas() {
+    window.print();
+    if (!test && sonBasilan.length) {
+      document.getElementById('etModalMetin').innerHTML = 'Basılan etiketler: <b>' + sonBasilan.map(function (x) { return x + 1; }).join(', ') +
+        '</b>. Doğru basıldıysa bunları "kullanıldı" olarak işaretleyelim; bir dahaki baskıda bu alanlara bir şey basılmaz.';
+      document.getElementById('etModal').style.display = 'flex';
+    }
+  }
+  if (!kalan) return bas();
+  imgs.forEach(function (im) { if (im.complete) { if (--kalan === 0) bas(); } else im.onload = im.onerror = function () { if (--kalan === 0) bas(); }; });
+}
+function modalKapat() { document.getElementById('etModal').style.display = 'none'; }
+function basilanlariIsaretle() {
+  sonBasilan.forEach(function (i) { DURUM.kullanilan[i] = true; delete gorseller[i]; });
+  for (var j = 0; j < adet(); j++) if (!DURUM.kullanilan[j]) { secili = j; break; }
+  modalKapat(); ciz(); kaydet();
+}
+
+(function () { for (var j = 0; j < adet(); j++) if (!DURUM.kullanilan[j]) { secili = j; break; } })();
+ayarCiz(); ciz();
+</script>
+</body>
+</html>

@@ -24,7 +24,8 @@ const CevapKaydiSchema = new mongoose.Schema({
     //   once cozulen kayitlarda yoktur (null/tanimsiz) — secim sonradan ogrenilemez.
     secilenIndex: { type: Number, default: null },
     // v5.0.0.0: Yeni soru tiplerinde ogrencinin verdigi cevap. bosluk: her boslugun yazilan metni;
-    //   eslestirme: her sol oge icin secilen sag ogenin ASIL indexi ("-1" = bos). Coktan secmelide yoktur.
+    //   eslestirme: her sol oge icin secilen sag ogenin ASIL indexi ("-1" = bos);
+    //   dogruyanlis (v5.0.0.3): her ifade icin "D" / "Y" ("" = bos). Coktan secmelide yoktur.
     verilenCevap: { type: [String], default: undefined }
 });
 

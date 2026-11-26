@@ -14,7 +14,7 @@ function _soruOnizleHtml(s){
       var _yt = window.soruTipHtml ? soruTipHtml(s, null, true) : '';
       if (_yt) return html + _yt;
       if (s.tabloBaslik && s.tabloBaslik.length > 0) {
-        html += '<div style="margin-bottom:4px;"><table style="border-collapse:collapse; font-size:13px; table-layout:fixed;"><tr><td style="padding:3px 0; width:48px;"></td>';
+        html += '<div style="margin-bottom:4px;"><table style="border-collapse:collapse; font-size:13px; table-layout:fixed;"><tr><td class="tb-bosluk" style="padding:3px 0; width:48px;"></td>';
         for (var tb = 0; tb < s.tabloBaslik.length; tb++) {
           html += '<td style="padding:3px 0; width:90px; border-bottom:1px solid #999; font-weight:500; text-align:center;">' + s.tabloBaslik[tb] + '</td>';
         }

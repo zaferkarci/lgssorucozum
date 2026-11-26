@@ -7,18 +7,20 @@
 //   eslestirme : eslestirmeSol[i] ogesinin dogru eslesi eslestirmeSag[i]. eslestirmeSag'in sol
 //                sayisini asan ogeleri CELDIRICIDIR. Sag ogeler ogrenciye ozel karisik sirada
 //                gosterilir; formda yalniz ekrandaki SIRA gonderilir (dogru eslesme sayfada gorunmez).
+//   dogruyanlis: (v5.0.0.3) dogruYanlis[i] = { metin, dogru }. Ogrenci her ifade icin D / Y isaretler.
 //   PUAN: Tum bosluklar / tum eslesmeler dogruysa soru DOGRU, degilse YANLIS. Puan formulu ve gece
 //   hesabi degismez (ikisi de yalniz CevapKaydi.dogruMu'ya bakar). Kismi puan yoktur.
 const crypto = require('crypto');
 
-const TIPLER = ['coktan', 'bosluk', 'eslestirme'];
-const TIP_ADI = { coktan: 'Çoktan Seçmeli', bosluk: 'Boşluk Doldurma', eslestirme: 'Eşleştirme' };
+const TIPLER = ['coktan', 'bosluk', 'eslestirme', 'dogruyanlis'];
+const TIP_ADI = { coktan: 'Çoktan Seçmeli', bosluk: 'Boşluk Doldurma', eslestirme: 'Eşleştirme', dogruyanlis: 'Doğru / Yanlış' };
 const SINIR = {
     KELIME: 2,          // bosluk cevabi en cok kac kelime
     KARAKTER: 40,       // bosluk cevabi en cok kac karakter
     BOSLUK: 10,         // bir soruda en cok kac bosluk
     SOL_EN_AZ: 2, SOL_EN_COK: 8,
-    SAG_EN_COK: 10
+    SAG_EN_COK: 10,
+    DY: 10              // dogru/yanlis: en cok kac ifade
 };
 
 function tipAl(s) { return (s && TIPLER.indexOf(s.tip) !== -1) ? s.tip : 'coktan'; }
@@ -127,6 +129,18 @@ function cevapDegerlendir(s, body, kullaniciAdi) {
         return { tip: tip, dogruMu: nSol > 0 && dogru === nSol, secilenIndex: null,
                  verilenCevap: verilen, dogruParca: dogru, toplamParca: nSol };
     }
+    if (tip === 'dogruyanlis') {
+        const ifadeler = s.dogruYanlis || [];
+        const verilen = []; let dogru = 0;
+        ifadeler.forEach(function (x, i) {
+            const v = String(body['dy' + i] || '').toUpperCase();
+            const c = (v === 'D' || v === 'Y') ? v : '';
+            verilen.push(c);
+            if (c && (c === 'D') === !!x.dogru) dogru++;
+        });
+        return { tip: tip, dogruMu: ifadeler.length > 0 && dogru === ifadeler.length, secilenIndex: null,
+                 verilenCevap: verilen, dogruParca: dogru, toplamParca: ifadeler.length };
+    }
     const secim = parseInt(body.secilenIndex, 10);
     const gecerli = Number.isInteger(secim) && secim >= 0 && secim < ((s.secenekler || []).length || 4);
     return { tip: 'coktan', dogruMu: secim === s.dogruCevapIndex, secilenIndex: gecerli ? secim : null,
@@ -144,6 +158,7 @@ function parcaSonuclari(s, verilen) {
         });
     }
     if (tip === 'eslestirme') return (s.eslestirmeSol || []).map(function (_, i) { return String(verilen[i]) === String(i); });
+    if (tip === 'dogruyanlis') return (s.dogruYanlis || []).map(function (x, i) { return (verilen[i] === 'D' || verilen[i] === 'Y') && (verilen[i] === 'D') === !!x.dogru; });
     return [];
 }
 // Soruyu Gor dugmesine gecen veri: coktan secmelide null; yeni tiplerde { v: verilen, d: [dogru mu] }
@@ -160,7 +175,7 @@ function satirlar(x) {
 function formdanAl(body) {
     body = body || {};
     const tip = TIPLER.indexOf(body.tip) !== -1 ? body.tip : 'coktan';
-    const sonuc = { tip: tip, bosluklar: [], eslestirmeSol: [], eslestirmeSag: [] };
+    const sonuc = { tip: tip, bosluklar: [], eslestirmeSol: [], eslestirmeSag: [], dogruYanlis: [] };
     if (tip === 'bosluk') {
         const l = satirlar(body.boslukCevaplari);
         while (l.length && !l[l.length - 1]) l.pop();
@@ -170,6 +185,12 @@ function formdanAl(body) {
     } else if (tip === 'eslestirme') {
         sonuc.eslestirmeSol = satirlar(body.eslesSol).filter(Boolean);
         sonuc.eslestirmeSag = satirlar(body.eslesSag).filter(Boolean);
+    } else if (tip === 'dogruyanlis') {
+        // Her satir: "D: ifade" ya da "Y: ifade" (D/Y'den sonra : ) - . | ya da bosluk)
+        sonuc.dogruYanlis = satirlar(body.dyIfadeler).filter(Boolean).map(function (l) {
+            const m = l.match(/^([DdYy])\s*[:)\-.|]?\s+(.+)$/) || l.match(/^([DdYy])\s*[:)\-.|]\s*(.+)$/);
+            return m ? { metin: m[2].trim(), dogru: m[1].toUpperCase() === 'D' } : { metin: l, dogru: null };
+        });
     }
     return sonuc;
 }
@@ -178,7 +199,8 @@ function formMetni(s) {
     return {
         boslukCevaplari: (s && s.bosluklar || []).map(function (b) { return (b.cevaplar || []).join(' | '); }).join('\n'),
         eslesSol: (s && s.eslestirmeSol || []).join('\n'),
-        eslesSag: (s && s.eslestirmeSag || []).join('\n')
+        eslesSag: (s && s.eslestirmeSag || []).join('\n'),
+        dyIfadeler: (s && s.dogruYanlis || []).map(function (x) { return (x.dogru ? 'D' : 'Y') + ': ' + x.metin; }).join('\n')
     };
 }
 // Tipe ozel dogrulama. Hata metni ya da null. (coktan icin eski soruDogrula gecerli)
@@ -220,6 +242,15 @@ function formDogrula(body) {
         }
         return null;
     }
+    if (f.tip === 'dogruyanlis') {
+        const n = f.dogruYanlis.length;
+        if (n === 0) return 'İfadeler boş olamaz. Her satıra "D: ifade" ya da "Y: ifade" yazın.';
+        if (n > SINIR.DY) return 'En çok ' + SINIR.DY + ' ifade olabilir.';
+        for (let i = 0; i < n; i++) {
+            if (f.dogruYanlis[i].dogru === null) return (i + 1) + '. satır D: ya da Y: ile başlamalı ("' + duzMetin(f.dogruYanlis[i].metin, 30) + '").';
+        }
+        return null;
+    }
     return null;
 }
 
@@ -227,6 +258,7 @@ function formDogrula(body) {
 function imzaEki(s) {
     const tip = tipAl(s);
     if (tip === 'bosluk') return 'B:' + (s.bosluklar || []).map(function (b) { return (b.cevaplar || []).map(normalize).join('/'); }).join('|');
+    if (tip === 'dogruyanlis') return 'DY:' + (s.dogruYanlis || []).map(function (x) { return (x.dogru ? 'D' : 'Y') + normalize(x.metin); }).join('|');
     if (tip === 'eslestirme') return 'E:' + (s.eslestirmeSol || []).map(normalize).join('|') + '=>' + (s.eslestirmeSag || []).map(normalize).join('|');
     return null;
 }

@@ -133,7 +133,8 @@ function latexToHtml(s) {
 </script>
 <%# v4.17.28: yuksek cozunurluklu (hd_..._d250) soru gorsellerini eski boyutunda, keskin goster %>
 <script src="/js/hd-gorsel.js"></script>
-<script src="/js/soru-tip-goster.js"></script><%# v5.0.0.0: bosluk / eslestirme "Soruyu Gör" gorunumu %>
+<script src="/js/soru-tip-goster.js"></script>
+<script src="/js/tablo-hizala.js"></script><%# v5.0.0.2: tablolu sik basliklarini hizala %><%# v5.0.0.0: bosluk / eslestirme "Soruyu Gör" gorunumu %>
 </head>
 <body class="panel-body">
 
@@ -574,7 +575,7 @@ function latexToHtml(s) {
         dogruCevapIndex: sb.dogruCevapIndex,
         tabloBaslik: sb.tabloBaslik||[],
         sikDizilimi: sb.sikDizilimi||'dikey',
-        tip: sb.tip||'coktan', bosluklar: sb.bosluklar||[], eslestirmeSol: sb.eslestirmeSol||[], eslestirmeSag: sb.eslestirmeSag||[], // v5.0.0.0
+        tip: sb.tip||'coktan', bosluklar: sb.bosluklar||[], eslestirmeSol: sb.eslestirmeSol||[], eslestirmeSag: sb.eslestirmeSag||[], dogruYanlis: sb.dogruYanlis||[], // v5.0.0.0 (+ v5.0.0.3 dogru/yanlis)
         ders: sb.ders||'',
         konu: sb.konu||''
       }).replace(/</g, '\\u003c') %>;
@@ -628,7 +629,7 @@ function latexToHtml(s) {
 
         // Tablo başlığı
         if (s.tabloBaslik && s.tabloBaslik.length > 0) {
-          html += '<div style="margin-bottom:4px;"><table style="border-collapse:collapse; font-size:13px; table-layout:fixed;"><tr><td style="padding:3px 0; width:48px;"></td>';
+          html += '<div style="margin-bottom:4px;"><table style="border-collapse:collapse; font-size:13px; table-layout:fixed;"><tr><td class="tb-bosluk" style="padding:3px 0; width:48px;"></td>';
           s.tabloBaslik.forEach(function(b) {
             html += '<td style="padding:3px 0; width:90px; border-bottom:1px solid #999; font-weight:500; text-align:center;">' + b + '</td>';
           });

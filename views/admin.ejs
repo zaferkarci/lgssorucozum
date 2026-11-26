@@ -77,7 +77,8 @@ document.addEventListener('DOMContentLoaded', function() {
 <%# v4.17.28: yuksek cozunurluklu (hd_..._d250) soru gorsellerini eski boyutunda, keskin goster %>
 <script src="/js/hd-gorsel.js"></script>
 <script src="/js/gorsel-buyut.js"></script>
-<script src="/js/soru-tip-goster.js"></script><%# v5.0.0.0 %>
+<script src="/js/soru-tip-goster.js"></script>
+<script src="/js/tablo-hizala.js"></script><%# v5.0.0.2: tablolu sik basliklarini hizala %><%# v5.0.0.0 %>
 </head>
 <body class="panel-body">
 
@@ -114,6 +115,7 @@ document.addEventListener('DOMContentLoaded', function() {
       <% } %>
     </a>
     <a href="/admin?mod=sifirla" class="admin-grup-btn <%= aktifGrup==='sistem'?'active':'' %>">⚙️ Sistem</a>
+    <a href="/admin/not-defteri" class="admin-grup-btn">🧰 Araçlar</a><%# v5.0.0.4: Not Defteri + Etiket Yazdir %>
     <div class="admin-nav-right">
       <!-- v4.2.3: Hesaplama butonu üst sağa taşındı — her sayfadan tek tıkla erişim -->
       <button type="button" onclick="adminHesaplaTetikle(event)" id="adminHesaplaBtn" title="Günlük hesaplamayı şimdi çalıştır" style="background:#e8f0fe; color:#1a73e8; border:1px solid #1a73e8; border-radius:6px; padding:6px 14px; font-size:12px; font-weight:600; cursor:pointer; margin-right:14px; white-space:nowrap; transition:background 0.15s;"
@@ -835,6 +837,7 @@ function escHtml(str) {
           <option value="coktan" <%= _tip === 'coktan' ? 'selected' : '' %>>Çoktan Seçmeli (4 şık)</option>
           <option value="bosluk" <%= _tip === 'bosluk' ? 'selected' : '' %>>Boşluk Doldurma</option>
           <option value="eslestirme" <%= _tip === 'eslestirme' ? 'selected' : '' %>>Eşleştirme</option>
+          <option value="dogruyanlis" <%= _tip === 'dogruyanlis' ? 'selected' : '' %>>Doğru / Yanlış</option>
         </select>
         <p style="font-size:11px; color:#666; margin:6px 0 0;">Yeni tiplerde tüm boşluklar / eşleşmeler doğruysa soru doğru sayılır; puan formülü aynıdır.</p>
       </div>
@@ -1083,6 +1086,15 @@ function escHtml(str) {
             <textarea name="eslesSag" id="eslesSag" class="input" style="height:140px;" placeholder="Kanı pompalar&#10;Gaz alışverişi yapar&#10;Kanı süzer&#10;Sindirim enzimi salgılar"><%= editSoru ? (editSoru.eslestirmeSag || []).join('\n') : '' %></textarea></div>
         </div>
       </div>
+      <%# v5.0.0.3: Dogru / Yanlis alani %>
+      <div id="dyAlani" style="display:none; background:#e8f5e9; border:1px solid #a5d6a7; border-radius:8px; padding:10px 12px; margin-bottom:12px;">
+        <p style="margin:0 0 6px; font-weight:600;">✅❌ Doğru / Yanlış İfadeleri</p>
+        <p style="font-size:12px; color:#555; margin:0 0 6px;">
+          Her satır bir ifade. Doğru ifadeyi <b>D:</b>, yanlış ifadeyi <b>Y:</b> ile başlatın. En çok 10 ifade.
+          Soru metnine yönergeyi yazın (ör. "Aşağıdaki ifadelerden doğru olanlara D, yanlış olanlara Y işaretleyiniz.").
+        </p>
+        <textarea name="dyIfadeler" id="dyIfadeler" class="input" style="height:140px;" placeholder="D: Güneş bir yıldızdır.&#10;Y: Ay kendi ışığını üretir."><%= editSoru ? (editSoru.dogruYanlis || []).map(function(x){ return (x.dogru ? 'D' : 'Y') + ': ' + x.metin; }).join('\n') : '' %></textarea>
+      </div>
       <script>
       // v5.0.0.0: tip secimine gore alanlari goster; gizli alanlarin girisleri devre disi (zorunlu sik kontrolu takilmasin)
       function tipDegisti() {
@@ -1095,6 +1107,7 @@ function escHtml(str) {
         });
         document.getElementById('boslukAlani').style.display = tip === 'bosluk' ? '' : 'none';
         document.getElementById('eslesAlani').style.display = tip === 'eslestirme' ? '' : 'none';
+        document.getElementById('dyAlani').style.display = tip === 'dogruyanlis' ? '' : 'none';
       }
       function boslukEkle() {
         var ta = document.getElementById('soruMetni'); if (!ta) return;

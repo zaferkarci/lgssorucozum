@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Not Defteri — Admin</title>
+<link rel="stylesheet" href="/style.css">
+<%# v5.0.0.4: Not Defteri — sinif not listeleri. Aktif sutunda notu olmayan ogrenciler ustte (kirmizi hucre),
+    notu girilenler altta; iki grup da Turk alfabesine gore. Puan e-Okul formulu (services/notHesap.js); bos sinav/DEK 0. %>
+<style>
+  body { padding:18px; max-width:1250px; margin:0 auto; background:#f5f6f8; }
+  .ar-sekme { display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:14px; }
+  .ar-sekme a { padding:8px 14px; border-radius:20px; background:white; border:1px solid #dadce0; color:#3c4043; text-decoration:none; font-size:14px; }
+  .ar-sekme a.aktif { background:#1a73e8; border-color:#1a73e8; color:white; font-weight:600; }
+  .ar-sekme .sag { margin-left:auto; }
+  .nd-kart { background:white; border-radius:12px; padding:14px 16px; box-shadow:0 1px 6px rgba(0,0,0,.06); margin-bottom:14px; }
+  .nd-listeler { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .nd-liste { padding:7px 12px; border-radius:10px; border:1.5px solid #dadce0; background:#fff; font-size:13px; text-decoration:none; color:#202124; }
+  .nd-liste.aktif { border-color:#1a73e8; background:#e8f0fe; color:#1a73e8; font-weight:700; }
+  .nd-liste small { color:#80868b; font-weight:400; }
+  .nd-dugme { display:inline-flex; align-items:center; gap:6px; padding:8px 13px; border-radius:8px; border:1px solid #dadce0; background:white; font-size:13px; cursor:pointer; color:#202124; text-decoration:none; }
+  .nd-dugme:hover { background:#f8f9fa; }
+  .nd-dugme.ana { background:#1a73e8; border-color:#1a73e8; color:white; font-weight:600; }
+  .nd-dugme.tehlike { color:#c62828; }
+  .nd-aktif { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  .nd-aktif button { padding:8px 12px; border-radius:20px; border:1.5px solid #dadce0; background:white; font-size:13px; cursor:pointer; }
+  .nd-aktif button.secili { background:#1a73e8; border-color:#1a73e8; color:white; font-weight:700; }
+  .nd-aktif button .sy { display:inline-block; min-width:18px; margin-left:4px; padding:0 5px; border-radius:9px; background:#fdecea; color:#c62828; font-size:11px; font-weight:700; }
+  .nd-aktif button.secili .sy { background:rgba(255,255,255,.25); color:white; }
+  .nd-tablo-kap { overflow-x:auto; }
+  table.nd { border-collapse:separate; border-spacing:0; width:100%; font-size:14px; }
+  table.nd th { position:sticky; top:0; background:#f1f3f4; font-size:12px; color:#5f6368; font-weight:600; padding:8px 6px; border-bottom:2px solid #dadce0; white-space:nowrap; z-index:1; }
+  table.nd th.aktif-sutun { background:#1a73e8; color:white; }
+  table.nd td { padding:4px 6px; border-bottom:1px solid #eceff1; text-align:center; }
+  table.nd td.ad { text-align:left; font-weight:500; white-space:nowrap; }
+  table.nd td.no, table.nd td.sira { color:#80868b; font-size:12px; }
+  table.nd input { width:56px; padding:7px 4px; text-align:center; font-size:15px; border:1.5px solid #dadce0; border-radius:8px; background:white; box-sizing:border-box; }
+  table.nd input:focus { outline:none; border-color:#1a73e8; box-shadow:0 0 0 3px rgba(26,115,232,.18); }
+  table.nd td.aktif-sutun { background:#f3f7fe; }
+  table.nd input.eksik-aktif { background:#ffcdd2; border-color:#e53935; }
+  table.nd input.eksik-sayilir { background:#fdecea; border-color:#f5b7b1; }
+  table.nd input.kaydedildi { border-color:#43a047; }
+  table.nd input.hatali { border-color:#e53935; background:#fff; color:#e53935; }
+  table.nd td.hesap { font-weight:600; color:#3c4043; white-space:nowrap; }
+  table.nd td.puan { font-weight:800; font-size:15px; }
+  .p-iyi { color:#2e7d32; } .p-orta { color:#ef6c00; } .p-dusuk { color:#c62828; }
+  tr.grup td { background:#f8f9fa; text-align:left; font-weight:700; font-size:13px; padding:10px 8px; border-bottom:2px solid #dadce0; }
+  tr.grup.eksik td { color:#c62828; background:#fff5f5; }
+  tr.grup.tamam td { color:#2e7d32; background:#f1f8e9; }
+  tr.ozet td { background:#f1f3f4; font-weight:700; border-top:2px solid #dadce0; }
+  .nd-sil { background:none; border:none; color:#bdbdbd; cursor:pointer; font-size:15px; padding:2px 6px; }
+  .nd-sil:hover { color:#e53935; }
+  .nd-not { font-size:12px; color:#777; line-height:1.55; }
+  .nd-ayar { display:flex; gap:14px; flex-wrap:wrap; align-items:center; font-size:13px; }
+  .nd-ayar select, .nd-ayar input { padding:6px 8px; border:1px solid #cfd6de; border-radius:6px; font-size:13px; }
+  #ndMesaj { font-size:12px; min-height:16px; }
+  @media (max-width:700px) { body { padding:10px; } table.nd input { width:48px; font-size:14px; padding:6px 2px; } }
+</style>
+</head>
+<body>
+
+<div class="ar-sekme">
+  <a href="/admin/not-defteri" class="aktif">📒 Not Defteri</a>
+  <a href="/admin/etiket">🏷️ Etiket Yazdır</a>
+  <a href="/admin" class="sag">← Admin</a>
+</div>
+
+<div class="nd-kart">
+  <div class="nd-listeler">
+    <% liste.forEach(function (l) { %>
+      <a class="nd-liste <%= defter && defter._id === l._id ? 'aktif' : '' %>" href="/admin/not-defteri?d=<%= l._id %>"><%= l.sinif %> · <%= l.ders %> <small>(<%= l.sayi %>)</small></a>
+    <% }); %>
+    <span style="flex:1"></span>
+    <label class="nd-dugme" style="cursor:pointer;">📥 Excel'den içe aktar<input type="file" id="ndDosya" accept=".xlsx,.xls" style="display:none"></label>
+    <button class="nd-dugme" onclick="yeniListe()">➕ Yeni liste</button>
+    <% if (liste.length) { %><a class="nd-dugme" href="/admin/not-defteri/excel">📤 Tümünü Excel'e aktar</a><% } %>
+  </div>
+  <div id="ndMesaj" style="margin-top:8px;"></div>
+</div>
+
+<% if (!defter) { %>
+  <div class="nd-kart" style="text-align:center; padding:40px;">
+    <div style="font-size:40px;">📒</div>
+    <p>Henüz not listesi yok. <b>Excel'den içe aktar</b> ile sınıf listelerini yükle (her sayfa bir sınıf) ya da <b>Yeni liste</b> oluştur.</p>
+  </div>
+<% } else { %>
+  <div class="nd-kart">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+      <div>
+        <div style="font-size:20px; font-weight:700;"><%= defter.sinif %> · <%= defter.ders %></div>
+        <div class="nd-not" id="ndOzet"></div>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <a class="nd-dugme" href="/admin/not-defteri/excel?d=<%= defter._id %>">📤 Excel'e aktar</a>
+        <button class="nd-dugme" onclick="ogrenciEkle()">👤 Öğrenci ekle</button>
+      </div>
+    </div>
+    <div style="font-size:13px; font-weight:600; margin-bottom:6px;">Not girilecek sütun:</div>
+    <div class="nd-aktif" id="ndAktif"></div>
+  </div>
+
+  <div class="nd-kart nd-tablo-kap">
+    <table class="nd" id="ndTablo"></table>
+  </div>
+
+  <div class="nd-kart">
+    <details>
+      <summary style="cursor:pointer; font-weight:600;">⚙️ Liste ayarları</summary>
+      <div class="nd-ayar" style="margin-top:10px;">
+        <label>Sınav sayısı <select id="ay_sinav"><option>1</option><option>2</option></select></label>
+        <label>Ders etkinliği (DEK) sayısı <select id="ay_dek"><option>1</option><option>2</option><option>3</option></select></label>
+        <label>Proje sütunu <select id="ay_proje"><option value="0">Yok</option><option value="1">1</option><option value="2">2</option></select></label>
+        <label>Sınıf <input id="ay_sinif" style="width:60px"></label>
+        <label>Ders <input id="ay_ders" style="width:220px"></label>
+        <button class="nd-dugme ana" onclick="ayarKaydet()">Kaydet</button>
+        <button class="nd-dugme tehlike" onclick="listeSil()">🗑️ Listeyi sil</button>
+      </div>
+      <div class="nd-not" style="margin-top:8px;">Haftalık ders saati 2 ve altındaki derslerde (ör. Seçmeli) 2 DEK, fazlasında 3 DEK verilir. Kullanılmayan sütunlar gizlenir ve hesaba girmez.</div>
+    </details>
+    <div class="nd-not" style="margin-top:10px;">
+      <b>Puanı (e-Okul):</b> Proje ortalaması ile ders etkinliği (DEK) ortalaması ayrı alınıp ikiye bölünür (proje yoksa yalnız DEK ortalaması),
+      sonuç sınav notlarıyla toplanıp <i>sınav sayısı + 1</i>'e bölünür. <b>Boş sınav ve DEK notları 0 sayılır</b>; proje yalnız girildiyse hesaba katılır.
+      Kırmızı hücre: seçili sütunda notu henüz girilmemiş öğrenci. Notu girilen öğrenci <b>Enter</b>'a basınca alttaki gruba geçer.
+    </div>
+  </div>
+<% } %>
+
+<script>
+// Hesap: sunucudaki services/notHesap.js'in AYNISI (tek kaynak)
+var module = { exports: {} };
+<%- hesapKaynak %>
+var NotHesap = module.exports;
+
+var DEFTER = <%- JSON.stringify(defter).replace(/</g, '\\u003c') %>;
+
+function mesaj(m, hata) { var e = document.getElementById('ndMesaj'); e.style.color = hata ? '#c62828' : '#2e7d32'; e.textContent = m; clearTimeout(mesaj.t); mesaj.t = setTimeout(function () { e.textContent = ''; }, 3500); }
+function post(url, govde) {
+  return fetch(url, { method:'POST', credentials:'same-origin', headers:{ 'Content-Type':'application/json' }, body: JSON.stringify(govde) })
+    .then(function (r) { return r.json(); });
+}
+function esc(x) { return String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+// Turk alfabesi sirasi
+var ALFABE = 'AaBbCcÇçDdEeFfGgĞğHhIıİiJjKkLlMmNnOoÖöPpQqRrSsŞşTtUuÜüVvWwXxYyZz';
+// bosluk harflerden once gelir: "EGE İYİGÜN" < "EGEBERK" (e-Okul sirasi)
+function harfSira(c) { if (c === ' ') return -1; var i = ALFABE.indexOf(c); return i < 0 ? 1000 + c.charCodeAt(0) : Math.floor(i / 2); }
+function turkce(a, b) {
+  a = String(a || '').toLocaleUpperCase('tr-TR'); b = String(b || '').toLocaleUpperCase('tr-TR');
+  for (var i = 0; i < Math.min(a.length, b.length); i++) { var x = harfSira(a[i]), y = harfSira(b[i]); if (x !== y) return x - y; }
+  return a.length - b.length;
+}
+
+// Excel ice aktarma
+document.getElementById('ndDosya').onchange = function () {
+  var f = this.files[0]; if (!f) return;
+  var fd = new FormData(); fd.append('dosya', f);
+  mesaj('Yükleniyor…');
+  fetch('/admin/not-defteri/ice-aktar', { method:'POST', credentials:'same-origin', body: fd }).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.ok) return mesaj(j.hata || 'Yüklenemedi', true);
+    alert('İçe aktarıldı:\n' + j.sonuc.map(function (s) { return s.sinif + ' · ' + s.ders + ' — ' + s.yeni + ' yeni, ' + s.guncel + ' güncellenen öğrenci'; }).join('\n') +
+          '\n\nVar olan notlar silinmez; dosyadaki dolu notlar yazılır.');
+    location.href = '/admin/not-defteri?d=' + (DEFTER ? DEFTER._id : j.sonuc[0]._id);
+  }).catch(function (e) { mesaj('Yüklenemedi: ' + e.message, true); });
+  this.value = '';
+};
+function yeniListe() {
+  var sinif = prompt('Sınıf (ör. 7B):'); if (!sinif) return;
+  var ders = prompt('Ders adı:', 'Matematik'); if (!ders) return;
+  post('/admin/not-defteri/yeni', { sinif: sinif, ders: ders }).then(function (j) { if (j.ok) location.href = '/admin/not-defteri?d=' + j._id; else mesaj(j.hata, true); });
+}
+
+if (DEFTER) (function () {
+  var AKTIF_ANAHTAR = 'nd-aktif-' + DEFTER._id;
+  var aktif = null; try { aktif = localStorage.getItem(AKTIF_ANAHTAR); } catch (e) {}
+  function alanlar() { return NotHesap.kullanilanAlanlar(DEFTER); }
+  if (alanlar().indexOf(aktif) === -1) aktif = alanlar()[0];
+  function bos(o, a) { return o.n[a] == null; }
+  function sayilir(a) { return a[0] === 's' || a[0] === 'd'; }   // bos = 0 olan sutunlar
+
+  function puanSinif(p) { return p >= 70 ? 'p-iyi' : p >= 50 ? 'p-orta' : 'p-dusuk'; }
+  function fmt(x) { return x == null ? '—' : x.toFixed(2).replace('.', ','); }
+
+  function aktifCiz() {
+    var h = '';
+    alanlar().forEach(function (a) {
+      var eksik = DEFTER.ogrenciler.filter(function (o) { return bos(o, a); }).length;
+      h += '<button class="' + (a === aktif ? 'secili' : '') + '" onclick="aktifSec(\'' + a + '\')">' + NotHesap.BASLIK[a] + (eksik ? '<span class="sy">' + eksik + '</span>' : ' ✓') + '</button>';
+    });
+    document.getElementById('ndAktif').innerHTML = h;
+  }
+  window.aktifSec = function (a) { aktif = a; try { localStorage.setItem(AKTIF_ANAHTAR, a); } catch (e) {} ciz(); var ilk = document.querySelector('input[data-alan="' + a + '"]'); if (ilk) ilk.focus(); };
+
+  function satir(o, sira) {
+    var h = NotHesap.hesapla(o.n, DEFTER);
+    var t = '<tr data-o="' + o._id + '"><td class="sira">' + sira + '</td><td class="no">' + esc(o.okulNo) + '</td><td class="ad">' + esc(o.ad) + '</td>';
+    alanlar().forEach(function (a) {
+      var v = o.n[a], cls = '';
+      if (v == null) cls = a === aktif ? 'eksik-aktif' : (sayilir(a) ? 'eksik-sayilir' : '');
+      t += '<td class="' + (a === aktif ? 'aktif-sutun' : '') + '"><input inputmode="decimal" maxlength="5" data-alan="' + a + '" class="' + cls + '" value="' + (v == null ? '' : String(v).replace('.', ',')) + '"' +
+           (v == null && sayilir(a) ? ' title="Boş — 0 sayılır"' : '') + '></td>';
+    });
+    t += '<td class="hesap">' + fmt(h.ara) + '</td><td class="puan ' + puanSinif(h.puan) + '">' + fmt(h.puan) + '</td>' +
+         '<td><button class="nd-sil" title="Öğrenciyi listeden sil" onclick="ogrenciSil(\'' + o._id + '\')">🗑</button></td></tr>';
+    return t;
+  }
+
+  function ciz(odak) {
+    var al = alanlar(), n = al.length;
+    var bas = '<tr><th>#</th><th>No</th><th style="text-align:left;">Adı Soyadı</th>' +
+      al.map(function (a) { return '<th class="' + (a === aktif ? 'aktif-sutun' : '') + '">' + NotHesap.BASLIK[a] + '</th>'; }).join('') +
+      '<th>Proje-DEK Ort.</th><th>Puanı</th><th></th></tr>';
+    var eksik = DEFTER.ogrenciler.filter(function (o) { return bos(o, aktif); }).sort(function (a, b) { return turkce(a.ad, b.ad); });
+    var tamam = DEFTER.ogrenciler.filter(function (o) { return !bos(o, aktif); }).sort(function (a, b) { return turkce(a.ad, b.ad); });
+    var g = '', sira = 1;
+    if (eksik.length) {
+      g += '<tr class="grup eksik"><td colspan="' + (n + 6) + '">✏️ ' + NotHesap.BASLIK[aktif] + ' notu girilmeyenler (' + eksik.length + ')</td></tr>';
+      eksik.forEach(function (o) { g += satir(o, sira++); });
+    }
+    if (tamam.length) {
+      g += '<tr class="grup tamam"><td colspan="' + (n + 6) + '">✓ ' + NotHesap.BASLIK[aktif] + ' notu girilenler (' + tamam.length + ')</td></tr>';
+      tamam.forEach(function (o) { g += satir(o, sira++); });
+    }
+    // Sinif ortalamasi (tum ogrenciler; bos sinav/DEK 0)
+    var top = 0; DEFTER.ogrenciler.forEach(function (o) { top += NotHesap.hesapla(o.n, DEFTER).puan; });
+    var ort = DEFTER.ogrenciler.length ? top / DEFTER.ogrenciler.length : null;
+    var sutOrt = al.map(function (a) {
+      var v = DEFTER.ogrenciler.map(function (o) { return o.n[a]; }).filter(function (x) { return x != null; });
+      return v.length ? fmt(v.reduce(function (x, y) { return x + y; }, 0) / v.length) : '—';
+    });
+    g += '<tr class="ozet"><td></td><td></td><td style="text-align:left;">Sınıf ortalaması</td>' + sutOrt.map(function (x) { return '<td>' + x + '</td>'; }).join('') +
+         '<td></td><td class="' + (ort == null ? '' : puanSinif(ort)) + '">' + fmt(ort == null ? null : NotHesap.yuvarla(ort)) + '</td><td></td></tr>';
+    document.getElementById('ndTablo').innerHTML = '<thead>' + bas + '</thead><tbody>' + g + '</tbody>';
+    document.getElementById('ndOzet').textContent = DEFTER.ogrenciler.length + ' öğrenci · ' + DEFTER.sinavSayisi + ' sınav, ' + DEFTER.dekSayisi + ' DEK, ' + (DEFTER.projeSayisi ? DEFTER.projeSayisi + ' proje sütunu' : 'proje yok') +
+      ' · sütun ortalamalarında yalnız girilen notlar, Puanı ortalamasında tüm öğrenciler';
+    aktifCiz(); bagla();
+    if (odak) { var el = document.querySelector('tr[data-o="' + odak.o + '"] input[data-alan="' + odak.a + '"]'); if (el) { el.focus(); el.select(); } }
+  }
+
+  function kaydetHucre(inp, sonra) {
+    var tr = inp.closest('tr'), oid = tr.getAttribute('data-o'), a = inp.getAttribute('data-alan');
+    var o = DEFTER.ogrenciler.find(function (x) { return x._id === oid; });
+    var ham = inp.value.trim(), eski = o.n[a];
+    var v = NotHesap.degerAl(ham);
+    if (v.hata) { inp.classList.add('hatali'); mesaj(o.ad + ': ' + v.hata, true); return false; }
+    inp.classList.remove('hatali');
+    if (v.deger === eski) { if (sonra) sonra(); return true; }
+    o.n[a] = v.deger;
+    post('/admin/not-defteri/not', { d: DEFTER._id, o: oid, alan: a, deger: v.deger }).then(function (j) {
+      if (!j.ok) { o.n[a] = eski; mesaj('Kaydedilemedi: ' + (j.hata || ''), true); ciz(); return; }
+      mesaj('✓ ' + o.ad + ' · ' + NotHesap.BASLIK[a] + ': ' + (v.deger == null ? 'silindi' : String(v.deger).replace('.', ',')));
+    }).catch(function (e) { o.n[a] = eski; mesaj('Kaydedilemedi: ' + e.message, true); ciz(); });
+    if (sonra) sonra(); else { var el = tr.querySelector('.puan'); if (el) { var h = NotHesap.hesapla(o.n, DEFTER); el.textContent = fmt(h.puan); el.className = 'puan ' + puanSinif(h.puan); tr.querySelector('.hesap').textContent = fmt(h.ara); } }
+    return true;
+  }
+
+  function bagla() {
+    document.querySelectorAll('#ndTablo input').forEach(function (inp) {
+      inp.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+        e.preventDefault();
+        var a = inp.getAttribute('data-alan');
+        var hepsi = [].slice.call(document.querySelectorAll('#ndTablo input[data-alan="' + a + '"]'));
+        var i = hepsi.indexOf(inp);
+        if (e.key === 'ArrowUp') { if (hepsi[i - 1]) hepsi[i - 1].focus(); return; }
+        if (e.key === 'ArrowDown') { if (hepsi[i + 1]) hepsi[i + 1].focus(); return; }
+        // Enter: kaydet; aktif sutunda ogrenci alt gruba gecer, siradaki eksik ogrenciye odaklan
+        var sonrakiTr = hepsi[i + 1] ? hepsi[i + 1].closest('tr').getAttribute('data-o') : null;
+        var buTr = inp.closest('tr').getAttribute('data-o');
+        kaydetHucre(inp, function () {
+          if (a === aktif) {
+            var ilkEksik = DEFTER.ogrenciler.filter(function (o) { return bos(o, aktif); }).sort(function (x, y) { return turkce(x.ad, y.ad); })[0];
+            var hedef = ilkEksik ? ilkEksik._id : (sonrakiTr || buTr);
+            if (!inp.value.trim()) hedef = sonrakiTr || buTr;
+            ciz({ o: hedef, a: a });
+          } else { ciz({ o: sonrakiTr || buTr, a: a }); }
+        });
+      });
+      inp.addEventListener('blur', function () {
+        if (!document.body.contains(inp)) return;
+        var a = inp.getAttribute('data-alan');
+        kaydetHucre(inp, a === aktif ? null : null);   // blur'da yer degistirme yok (yazarken satir kaymasin)
+      });
+      inp.addEventListener('input', function () { inp.classList.remove('hatali'); });
+    });
+  }
+
+  window.ogrenciEkle = function () {
+    var ad = prompt('Öğrencinin adı soyadı:'); if (!ad) return;
+    var no = prompt('Okul no (isteğe bağlı):') || '';
+    post('/admin/not-defteri/ogrenci-ekle', { d: DEFTER._id, ad: ad, okulNo: no }).then(function (j) { if (j.ok) { DEFTER = j.defter; ciz(); mesaj('✓ ' + ad + ' eklendi'); } else mesaj(j.hata, true); });
+  };
+  window.ogrenciSil = function (oid) {
+    var o = DEFTER.ogrenciler.find(function (x) { return x._id === oid; });
+    if (!confirm(o.ad + ' listeden ve tüm notlarıyla silinsin mi?')) return;
+    post('/admin/not-defteri/ogrenci-sil', { d: DEFTER._id, o: oid }).then(function (j) { if (j.ok) { DEFTER = j.defter; ciz(); mesaj('Silindi'); } else mesaj(j.hata, true); });
+  };
+  window.ayarKaydet = function () {
+    post('/admin/not-defteri/ayar', { d: DEFTER._id, sinavSayisi: document.getElementById('ay_sinav').value, dekSayisi: document.getElementById('ay_dek').value,
+      projeSayisi: document.getElementById('ay_proje').value, sinif: document.getElementById('ay_sinif').value, ders: document.getElementById('ay_ders').value })
+      .then(function (j) { if (j.ok) { DEFTER = j.defter; if (alanlar().indexOf(aktif) === -1) aktif = alanlar()[0]; ciz(); mesaj('✓ Ayarlar kaydedildi'); } else mesaj(j.hata, true); });
+  };
+  window.listeSil = function () {
+    if (!confirm(DEFTER.sinif + ' · ' + DEFTER.ders + ' listesi TÜM NOTLARIYLA silinsin mi? Bu geri alınamaz.')) return;
+    post('/admin/not-defteri/sil', { d: DEFTER._id }).then(function (j) { if (j.ok) location.href = '/admin/not-defteri'; });
+  };
+  document.getElementById('ay_sinav').value = DEFTER.sinavSayisi; document.getElementById('ay_dek').value = DEFTER.dekSayisi;
+  document.getElementById('ay_proje').value = DEFTER.projeSayisi; document.getElementById('ay_sinif').value = DEFTER.sinif; document.getElementById('ay_ders').value = DEFTER.ders;
+  ciz();
+})();
+</script>
+</body>
+</html>

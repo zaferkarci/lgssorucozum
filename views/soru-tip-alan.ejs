@@ -37,6 +37,16 @@
   .yt-esles-uyari { display:none; margin-top:10px; font-size:12px; color:#c62828; text-align:center; }
   .yt-esles-uyari.goster { display:block; }
   @media (max-width:420px) { .yt-cizgi { column-gap:34px; } .yt-k { font-size:13px; padding:8px 9px; gap:6px; } }
+  /* v5.0.0.3: dogru / yanlis */
+  .yt-dy { display:flex; align-items:center; gap:10px; padding:10px 12px; margin-bottom:8px; border:1.5px solid #e8eaed; border-radius:12px; background:white; }
+  .yt-dy-metin { flex:1; min-width:0; font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
+  .yt-dy-secim { display:flex; gap:6px; flex-shrink:0; }
+  .yt-dy-secim label { position:relative; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+  .yt-dy-secim input { position:absolute; opacity:0; width:1px; height:1px; }
+  .yt-dy-secim span { display:inline-flex; align-items:center; justify-content:center; width:44px; height:40px; border-radius:10px; border:2px solid #dadce0; font-weight:700; font-size:15px; color:#5f6368; background:#f8f9fa; transition:all .12s; }
+  .yt-dy-d input:checked + span { background:#43a047; border-color:#43a047; color:white; }
+  .yt-dy-y input:checked + span { background:#e53935; border-color:#e53935; color:white; }
+  .yt-dy-secim input:focus-visible + span { box-shadow:0 0 0 3px rgba(26,115,232,.3); }
   .yt-gonder { display:block; margin:16px auto 0; padding:12px 36px; font-size:15px; font-weight:700; color:white; background:#1a73e8; border:none; border-radius:10px; cursor:pointer; }
   .yt-dogru-kutu { background:#e8f5e9; border:1px solid #a5d6a7; border-radius:10px; padding:10px 14px; font-size:13px; color:#2e7d32; }
 </style>
@@ -190,6 +200,34 @@
       setTimeout(ciz, 0); setTimeout(ciz, 800);   // gorseller / MathJax yerlesince
     })();
     </script>
+  <% } %>
+<% } else if (_tip === 'dogruyanlis') { var _dy = soru.dogruYanlis || []; %>
+  <%# v5.0.0.3: Dogru / Yanlis — her ifade icin D / Y. Dogru cevap sayfaya yazilmaz. %>
+  <% if (_cevapli) { %>
+    <div class="yt-dogru-kutu">
+      <b>✓ Doğru cevaplar</b>
+      <% _dy.forEach(function (x, i) { %>
+        <div style="margin-top:4px;"><b><%= i + 1 %>.</b> <%- x.metin %> → <b><%= x.dogru ? 'Doğru' : 'Yanlış' %></b></div>
+      <% }); %>
+    </div>
+  <% } else { %>
+    <form method="POST" action="/cevap" class="yt-form" style="margin:0;" onsubmit="if (!ytKontrol(this)) return false; document.getElementById('gsYeni').value = saniye; try { localStorage.removeItem(SORU_KEY); } catch (e) {}">
+      <input type="hidden" name="kullaniciAdi" value="<%= kullaniciAdi %>">
+      <input type="hidden" name="soruId" value="<%= soru._id %>">
+      <input type="hidden" name="gecenSure" id="gsYeni" value="0">
+      <% if (typeof demoIdx !== 'undefined' && demoIdx !== null) { %><input type="hidden" name="idx" value="<%= demoIdx %>"><% } %>
+      <% _dy.forEach(function (x, i) { %>
+        <div class="yt-dy">
+          <span class="yt-no"><%= i + 1 %></span>
+          <div class="yt-dy-metin"><%- x.metin %></div>
+          <div class="yt-dy-secim">
+            <label class="yt-dy-d"><input type="radio" name="dy<%= i %>" value="D" required><span>D</span></label>
+            <label class="yt-dy-y"><input type="radio" name="dy<%= i %>" value="Y"><span>Y</span></label>
+          </div>
+        </div>
+      <% }); %>
+      <button type="submit" class="yt-gonder">Cevabı Gönder</button>
+    </form>
   <% } %>
 <% } %>
 <% if (!_cevapli) { %>

@@ -28,7 +28,7 @@
 
   // Siklar yerine gosterilecek HTML ('' → coktan secmeli, eski gorunum kullanilir)
   window.soruTipHtml = function (s, gv, onizleme) {
-    if (!s || (s.tip !== 'bosluk' && s.tip !== 'eslestirme')) return '';
+    if (!s || (s.tip !== 'bosluk' && s.tip !== 'eslestirme' && s.tip !== 'dogruyanlis')) return '';
     var v = (gv && gv.v) || null, d = (gv && gv.d) || [];
     var html = '<div style="margin-bottom:16px;">';
     if (s.tip === 'bosluk') {
@@ -40,6 +40,19 @@
           if (!d[i]) ic += '<span style="color:#2e7d32;">· Doğrusu: <b>' + kac(cev[0] || '') + '</b></span>';
         } else {
           ic += '<span style="color:#2e7d32;">Doğrusu: <b>' + kac(cev.join(' • ')) + '</b></span>';
+        }
+        html += satir(v ? !!d[i] : null, ic);
+      });
+    } else if (s.tip === 'dogruyanlis') {
+      // v5.0.0.3: Dogru / Yanlis
+      (s.dogruYanlis || []).forEach(function (x, i) {
+        var ic = no(i + 1) + '<span style="flex:1 1 200px; min-width:0;">' + x.metin + '</span>';  // uzun ifadede cevap alt satira gecer
+        var dc = x.dogru ? 'D' : 'Y';
+        if (v) {
+          ic += '<span>Cevap: <b>' + (v[i] ? v[i] : '<i style="color:#999;">boş</i>') + '</b></span>';
+          if (!d[i]) ic += '<span style="color:#2e7d32;">· Doğrusu: <b>' + dc + '</b></span>';
+        } else {
+          ic += '<span style="color:#2e7d32;"><b>' + (x.dogru ? 'Doğru' : 'Yanlış') + '</b></span>';
         }
         html += satir(v ? !!d[i] : null, ic);
       });
@@ -64,7 +77,7 @@
     if (v) {
       var dg = d.filter(Boolean).length;
       html += '<div style="background:' + (dg === d.length ? '#e8f5e9' : '#fff8e1') + '; border:1px solid ' + (dg === d.length ? '#a5d6a7' : '#ffe082') + '; border-radius:10px; padding:10px 14px; font-size:13px; color:#555; font-weight:500;">' +
-              dg + ' / ' + d.length + (s.tip === 'bosluk' ? ' boşluk' : ' eşleşme') + ' doğru' +
+              dg + ' / ' + d.length + (s.tip === 'bosluk' ? ' boşluk' : s.tip === 'dogruyanlis' ? ' ifade' : ' eşleşme') + ' doğru' +
               (dg === d.length ? '' : ' · Soru, hepsi doğru olunca doğru sayılır.') + '</div>';
     } else if (!onizleme) {
       html += '<div style="font-size:12px; color:#999;">Bu cevabın ayrıntısı kayıtlı değil; doğru cevaplar gösteriliyor.</div>';

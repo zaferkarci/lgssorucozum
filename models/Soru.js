@@ -19,6 +19,7 @@ const SoruSchema = new mongoose.Schema({
     bosluklar: [{ _id: false, cevaplar: [String] }],   // bosluk: [[n]] yer tutucusunun kabul edilen cevaplari
     eslestirmeSol: [String],                           // eslestirme: sol ogeler
     eslestirmeSag: [String],                           // eslestirme: eslestirmeSag[i] = eslestirmeSol[i]'nin dogru esi; fazlasi celdirici
+    dogruYanlis: [{ _id: false, metin: String, dogru: Boolean }], // v5.0.0.3 dogruyanlis: ifade ve dogru mu
     cozulmeSayisi: { type: Number, default: 0 },
     dogruSayisi: { type: Number, default: 0 },
     ortalamaSure: { type: Number, default: 0 },

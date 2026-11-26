@@ -309,7 +309,7 @@ router.get('/admin', async (req, res) => {
 const soruTipi = require('../services/soruTipi');
 function tipAlanlari(body) {
     const f = soruTipi.formdanAl(body);
-    if (f.tip === 'coktan') return { tip: 'coktan', bosluklar: [], eslestirmeSol: [], eslestirmeSag: [] };
+    if (f.tip === 'coktan') return { tip: 'coktan', bosluklar: [], eslestirmeSol: [], eslestirmeSag: [], dogruYanlis: [] };
     // Yeni tiplerde sik ve dogru cevap indexi tutulmaz
     return Object.assign(f, { secenekler: [], dogruCevapIndex: null, tabloBaslik: [] });
 }
@@ -338,7 +338,7 @@ router.post('/soru-ekle', async (req, res) => {
         const yeniImza = soruImza(Object.assign({ soruMetni: req.body.soruMetni, secenekler: [
             { metin: req.body.metin0 }, { metin: req.body.metin1 }, { metin: req.body.metin2 }, { metin: req.body.metin3 }
         ] }, tipAlanlari(req.body))).tam;
-        const adaylar = await Soru.find({ sinif: req.body.sinif, ders: req.body.ders }, 'soruNo soruMetni secenekler tip bosluklar eslestirmeSol eslestirmeSag').lean();
+        const adaylar = await Soru.find({ sinif: req.body.sinif, ders: req.body.ders }, 'soruNo soruMetni secenekler tip bosluklar eslestirmeSol eslestirmeSag dogruYanlis').lean();
         const ayni = adaylar.find(a => soruImza(a).tam === yeniImza);
         if (ayni) {
             return res.send("<script>alert('Bu soru zaten kayitli (Soru No: " + (ayni.soruNo || '?') + "). Ayni metin ve siklara sahip soru tekrar eklenemez.'); window.history.back();</script>");
@@ -360,7 +360,7 @@ router.post('/soru-guncelle', async (req, res) => {
         const yeniImza = soruImza(Object.assign({ soruMetni: req.body.soruMetni, secenekler: [
             { metin: req.body.metin0 }, { metin: req.body.metin1 }, { metin: req.body.metin2 }, { metin: req.body.metin3 }
         ] }, tipAlanlari(req.body))).tam;
-        const adaylar = await Soru.find({ sinif: req.body.sinif, ders: req.body.ders, _id: { $ne: req.body.id } }, 'soruNo soruMetni secenekler tip bosluklar eslestirmeSol eslestirmeSag').lean();
+        const adaylar = await Soru.find({ sinif: req.body.sinif, ders: req.body.ders, _id: { $ne: req.body.id } }, 'soruNo soruMetni secenekler tip bosluklar eslestirmeSol eslestirmeSag dogruYanlis').lean();
         const ayni = adaylar.find(a => soruImza(a).tam === yeniImza);
         if (ayni) {
             return res.send("<script>alert('Bu degisiklik baska bir soruyla ayni olurdu (Soru No: " + (ayni.soruNo || '?') + "). Kaydedilmedi.'); window.history.back();</script>");
@@ -1905,7 +1905,7 @@ router.get('/kullanici-detay', async (req, res) => {
         const sayfaCevaplar = tumCevaplar.slice(sayfaBasi, sayfaSonu);
         const soruIdleri = [...new Set(sayfaCevaplar.map(c => String(c.soruId)))];
         // v4.17.25: "Soruyu Gör" penceresi icin soru icerigi de cekilir (takip-ogrenci-detay ile ayni alanlar)
-        const sorular = soruIdleri.length > 0 ? await Soru.find({ _id: { $in: soruIdleri } }, 'ders unite konu sinif soruNo soruMetni soruOnculu1 soruOnculu1Resmi soruOnculu2 soruOnculu2Resmi soruOnculu3 soruOnculu3Resmi soruResmi secenekler dogruCevapIndex tabloBaslik sikDizilimi tip bosluklar eslestirmeSol eslestirmeSag _id').lean() : [];
+        const sorular = soruIdleri.length > 0 ? await Soru.find({ _id: { $in: soruIdleri } }, 'ders unite konu sinif soruNo soruMetni soruOnculu1 soruOnculu1Resmi soruOnculu2 soruOnculu2Resmi soruOnculu3 soruOnculu3Resmi soruResmi secenekler dogruCevapIndex tabloBaslik sikDizilimi tip bosluklar eslestirmeSol eslestirmeSag dogruYanlis _id').lean() : [];
         const soruMap = {};
         sorular.forEach(s => { soruMap[String(s._id)] = s; });
         const tumOkullar = await Okul.find().sort({ il: 1, ilce: 1, ad: 1 });
@@ -2293,7 +2293,7 @@ router.get('/admin/duplicate-sorular', async (req, res) => {
         const benzerlikEsigi = Math.max(0.5, Math.min(1, parseFloat(req.query.esik) || 0.85));
 
         const sorular = await Soru.find({},
-            'soruMetni secenekler ders unite konu sinif soruNo tip bosluklar eslestirmeSol eslestirmeSag'
+            'soruMetni secenekler ders unite konu sinif soruNo tip bosluklar eslestirmeSol eslestirmeSag dogruYanlis'
         ).lean();
 
         const filtreliSorular = filDers
@@ -2381,7 +2381,7 @@ router.get('/admin/duplicate-telafi', async (req, res) => {
         const kis = (x, n) => { const t = String(x == null ? '' : x).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
 
         const sorular = await Soru.find({ durum: 'yayinda' },
-            'soruNo sinif ders unite konu soruMetni secenekler soruOnculu1Resmi tip bosluklar eslestirmeSol eslestirmeSag').lean();
+            'soruNo sinif ders unite konu soruMetni secenekler soruOnculu1Resmi tip bosluklar eslestirmeSol eslestirmeSag dogruYanlis').lean();
 
         let ciftler = duplicateBul(sorular, { benzerlikEsigi: esik, sadeceAyniDers: true });
 
