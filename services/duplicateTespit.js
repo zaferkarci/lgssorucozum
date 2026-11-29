@@ -128,6 +128,9 @@ function duplicateBul(sorular, options = {}) {
     });
 
     // Sadece seçenek eşleşmesi (metinler farklı, şıklar aynı)
+    // v5.0.3.0: Siklarin ayni olmasi tek basina "ayni soru" demek degildir (or. siklari gorsel olan sorularda sik
+    //   metinleri bos oldugundan hepsi "ayni" gorunur). Cift yalniz SORU METINLERI de esigi gecerse listelenir;
+    //   gosterilen oran soru metinlerinin benzerligidir.
     const secenekMap = {};
     sorularDetay.forEach(({ s, imza }) => {
         if (!imza.secenekler) return;
@@ -139,7 +142,8 @@ function duplicateBul(sorular, options = {}) {
         for (let i = 0; i < grup.length; i++) {
             for (let j = i + 1; j < grup.length; j++) {
                 if (sadeceAyniDers && grup[i].ders !== grup[j].ders) continue;
-                ciftEkle(grup[i], grup[j], 'secenekler', 1.0);
+                const mb = metinBenzerlik(grup[i].soruMetni, grup[j].soruMetni);
+                if (mb >= benzerlikEsigi) ciftEkle(grup[i], grup[j], 'secenekler', mb);
             }
         }
     });

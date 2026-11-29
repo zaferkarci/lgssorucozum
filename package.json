@@ -1,6 +1,6 @@
 {
   "name": "lgs-hazirlik",
-  "version": "5.0.1",
+  "version": "5.0.3",
   "description": "LGS Hazirlik Platformu",
   "main": "server.js",
   "scripts": {
