@@ -2381,7 +2381,7 @@ router.get('/admin/duplicate-telafi', async (req, res) => {
         const kis = (x, n) => { const t = String(x == null ? '' : x).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n) + '…' : t; };
 
         const sorular = await Soru.find({ durum: 'yayinda' },
-            'soruNo sinif ders unite konu soruMetni secenekler soruOnculu1Resmi tip bosluklar eslestirmeSol eslestirmeSag dogruYanlis').lean();
+            'soruNo sinif ders unite konu soruMetni secenekler soruOnculu1Resmi tip bosluklar eslestirmeSol eslestirmeSag dogruYanlis durum').lean();
 
         let ciftler = duplicateBul(sorular, { benzerlikEsigi: esik, sadeceAyniDers: true });
 
@@ -2404,6 +2404,20 @@ router.get('/admin/duplicate-telafi', async (req, res) => {
             agg.forEach(x => { cevapSayim[String(x._id)] = x.n; });
         }
 
+        // v5.0.3.1: Her sorunun KIMLER tarafindan, NE ZAMAN, dogru/yanlis cozuldugu (karar vermeyi kolaylastirir).
+        //   Telafi, iki soruyu da cozen ogrencide SONRAKI cozumu siler; bu ogrenciler ayrica isaretlenir.
+        const cozenler = {};   // soruId -> [{ k, d, t }]
+        if (tumIdler.length) {
+            const kayitlar = await CevapKaydi.find({ soruId: { $in: tumIdler } }, 'soruId kullaniciAdi dogruMu tarih')
+                .sort({ tarih: 1 }).lean();
+            kayitlar.forEach(k => { (cozenler[String(k.soruId)] = cozenler[String(k.soruId)] || []).push({ k: k.kullaniciAdi, d: k.dogruMu, t: k.tarih }); });
+        }
+        const tarihFmt = (t) => {
+            if (!t) return '-';
+            return new Date(t).toLocaleString('tr-TR', { timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+        };
+        const durumAdi = { yayinda: '🟢 Yayında', taslak: '🟡 Taslak', duraklat: '⏸️ Duraklatıldı', arsiv: '🗄️ Arşivde' };
+
         let h = '<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8">';
         h += '<meta name="viewport" content="width=device-width, initial-scale=1">';
         h += '<title>Tekrar Eden Soru Telafisi</title><style>';
@@ -2423,6 +2437,12 @@ router.get('/admin/duplicate-telafi', async (req, res) => {
         h += '.b-telafi{background:#c62828;color:#fff}.b-farkli{background:#eceff1;color:#37474f}.b-ac{background:#1a73e8;color:#fff}';
         h += '.bos{background:#e8f5e9;border:1px solid #a5d6a7;color:#2e7d32;border-radius:10px;padding:16px;text-align:center}';
         h += '@media(max-width:700px){.kutular{grid-template-columns:1fr}}';
+        // v5.0.3.1: cozen listesi
+        h += '.durum{display:inline-block;font-size:11px;font-weight:700;padding:1px 8px;border-radius:8px;background:#e8f5e9;color:#2e7d32;margin-left:6px}';
+        h += 'details.coz{margin-top:8px;font-size:12px}details.coz summary{cursor:pointer;color:#1a73e8;font-weight:600}';
+        h += 'table.coz{border-collapse:collapse;width:100%;margin-top:6px}table.coz td,table.coz th{padding:3px 6px;border-bottom:1px solid #eceff3;text-align:left;font-size:12px}';
+        h += 'table.coz th{color:#6b7280;font-weight:600}tr.ikisi td{background:#fff3e0}';
+        h += '.ortak{background:#fff3e0;border:1px solid #ffcc80;color:#8d4b00;border-radius:8px;padding:8px 12px;font-size:12px;margin-top:10px;line-height:1.5}';
         h += '</style></head><body>';
 
         h += '<div class="ust"><h2>🧮 Tekrar Eden Soru Telafisi</h2>';
@@ -2450,17 +2470,37 @@ router.get('/admin/duplicate-telafi', async (req, res) => {
                 h += '<div class="bas"><span class="rozet ' + rozetSinif + '">%' + c.benzerlik + ' benzer</span>';
                 h += '<span style="font-size:12px;color:#6b7280;">' + esc(c.a.ders || '') + ' · ' + esc(c.a.sinif || '') + '. sınıf · eşleşme: ' + esc(c.tip) + '</span></div>';
                 h += '<div class="kutular">';
+                // v5.0.3.1: iki soruyu da cozen ogrenciler
+                const kA = new Set((cozenler[aId] || []).map(x => x.k)), kB = new Set((cozenler[bId] || []).map(x => x.k));
+                const ortak = [...kA].filter(k => kB.has(k));
                 [c.a, c.b].forEach(s => {
                     const sid = String(s._id);
-                    h += '<div class="kutu"><b>Soru #' + esc(s.soruNo) + '</b>';
+                    h += '<div class="kutu"><b>Soru #' + esc(s.soruNo) + '</b><span class="durum">' + esc(durumAdi[s.durum] || s.durum || '-') + '</span>';
                     h += '<div class="meta">' + esc(s.unite || '-') + ' · ' + esc(s.konu || '-') + ' · <b>' + (cevapSayim[sid] || 0) + '</b> cevap</div>';
                     h += '<div>' + esc(kis(s.soruMetni, 220)) + '</div>';
                     const sk = (s.secenekler || []).map((x, i) => String.fromCharCode(65 + i) + ') ' + kis(x.metin, 40)).join(' · ');
                     if (sk.trim()) h += '<div class="sik">' + esc(sk) + '</div>';
                     h += '<div style="margin-top:8px;"><a class="btn b-ac" href="/admin?duzenle=' + sid + '&mod=soruEkle" target="_blank">Aç</a></div>';
+                    const liste = cozenler[sid] || [];
+                    if (liste.length) {
+                        const ilk = liste[0].t, son = liste[liste.length - 1].t;
+                        h += '<details class="coz"><summary>👥 Kimler çözdü (' + liste.length + ') · ' + esc(tarihFmt(ilk).split(' ')[0]) + (liste.length > 1 ? ' – ' + esc(tarihFmt(son).split(' ')[0]) : '') + '</summary>';
+                        h += '<table class="coz"><tr><th>Kullanıcı</th><th>Sonuç</th><th>Tarih</th></tr>';
+                        liste.slice(0, 300).forEach(x => {
+                            h += '<tr' + (ortak.indexOf(x.k) !== -1 ? ' class="ikisi" title="İki soruyu da çözdü"' : '') + '><td>' + esc(x.k) + '</td><td>' + (x.d ? '✅ Doğru' : '❌ Yanlış') + '</td><td>' + esc(tarihFmt(x.t)) + '</td></tr>';
+                        });
+                        if (liste.length > 300) h += '<tr><td colspan="3">… ' + (liste.length - 300) + ' kayıt daha</td></tr>';
+                        h += '</table></details>';
+                    } else {
+                        h += '<div style="margin-top:8px;font-size:12px;color:#9aa3af;">Henüz kimse çözmedi.</div>';
+                    }
                     h += '</div>';
                 });
                 h += '</div>';
+                if (ortak.length) {
+                    h += '<div class="ortak">⚠️ <b>' + ortak.length + ' öğrenci iki soruyu da çözdü</b> (listede turuncu): ' + ortak.map(esc).join(', ') +
+                         '. "Aynı soru — telafi uygula" bu öğrencilerin <b>sonraki</b> çözümünü siler ve puanını geri alır.</div>';
+                }
                 h += '<div class="islem">';
                 h += '<form method="POST" action="/admin/duplicate-cift" style="display:inline;" onsubmit="return confirm(\'Kopya arşivlenecek, fazla çözümler silinip puanlar geri alınacak. Devam?\');">';
                 h += '<input type="hidden" name="aId" value="' + aId + '"><input type="hidden" name="bId" value="' + bId + '">';
