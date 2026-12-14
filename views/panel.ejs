@@ -30,6 +30,8 @@ MathJax = {
     ready() {
       // v4.1.32: MathJax otomatik typeset etmeden ÖNCE çift backslash'ları temizle.
       // Eski sorulardaki "\\le" gibi yanlış kaçışlamaları "\le" yapar.
+      // v5.0.4.1: Yedek gorunum devreye girdiyse once ozgun $...$ metnine geri don; MathJax hepsini dogru cizsin.
+      try { if (typeof yedekGeriAl === 'function') yedekGeriAl(document.body); } catch(e) {}
       try {
         if (typeof ciftBackslashNormalize === 'function') {
           ciftBackslashNormalize(document.body);
@@ -41,7 +43,7 @@ MathJax = {
   }
 };
 </script>
-<script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js" async></script>
+<script src="/vendor/mathjax/tex-chtml.js?v=3.2.2" async></script><%# v5.0.4.1: MathJax kendi sunucumuzdan (dis CDN yok) %>
 <script>
 // v4.1.32: Bazı eski sorularda metin "\\le" gibi çift backslash ile kaydedilmiş
 // (JSON kaçışlama hatası). LaTeX'te "\\" yeni satır demektir; "\le" değil.
@@ -66,6 +68,7 @@ function ciftBackslashNormalize(el) {
 
 function mathRenderSonra(el) {
   if (!el) return;
+  if (window.MathJaxReady) yedekGeriAl(el);
   ciftBackslashNormalize(el);
   if (window.MathJaxReady && window.MathJax && MathJax.typesetPromise) {
     MathJax.typesetPromise([el]).catch(function(){});
@@ -75,6 +78,10 @@ function mathRenderSonra(el) {
     mathRenderCSS(el);
   }
 }
+// v5.0.4.1: YEDEK GORUNUM — MathJax henuz yuklenmediyse formulleri yaklasik gosterir.
+//   Eskiden $ isaretlerini silip metni kalici olarak degistiriyordu; MathJax sonradan gelse de formulleri
+//   bulamiyor, \hat{A} → "{A}", \sqrt[3]{8} → "[3]{8}" gibi bozuk kaliyordu. Artik ozgun metin
+//   span.mj-yedek[data-tex] icinde saklanir ve MathJax yuklenince yedekGeriAl() ile geri konup dogru cizilir.
 function mathRenderCSS(el) {
   if (!el) return;
   ciftBackslashNormalize(el);
@@ -84,36 +91,91 @@ function mathRenderCSS(el) {
   nodes.forEach(function(node) {
     if (!node.textContent.match(/\$[^$]+\$/)) return;
     var parent = node.parentNode;
-    if (!parent || parent.tagName==='SCRIPT' || parent.tagName==='STYLE') return;
-    var html = node.textContent.replace(/\$([^$]+)\$/g, function(_,l){ return latexToHtml(l); });
-    if (html !== node.textContent) {
+    if (!parent || parent.tagName==='SCRIPT' || parent.tagName==='STYLE' || parent.tagName==='TEXTAREA') return;
+    if (parent.closest && parent.closest('.mj-yedek, mjx-container')) return;
+    var frag = document.createDocumentFragment();
+    var parcalar = node.textContent.split(/(\$\$[^$]+\$\$|\$[^$]+\$)/);
+    parcalar.forEach(function(p) {
+      if (!p) return;
+      var m = p.match(/^\$\$?([^$]+)\$\$?$/);
+      if (!m) { frag.appendChild(document.createTextNode(p)); return; }
       var span = document.createElement('span');
-      span.innerHTML = html;
-      parent.replaceChild(span, node);
-    }
+      span.className = 'mj-yedek';
+      span.setAttribute('data-tex', p);
+      try { span.innerHTML = latexToHtml(m[1]); } catch (e) { span.textContent = p; }
+      frag.appendChild(span);
+    });
+    parent.replaceChild(frag, node);
   });
 }
+// Yedek gorunumu ozgun $...$ metnine geri cevir (MathJax cizmeden hemen once)
+function yedekGeriAl(el) {
+  if (!el || !el.querySelectorAll) return;
+  var l = el.querySelectorAll('span.mj-yedek[data-tex]');
+  for (var i = 0; i < l.length; i++) {
+    var s = l[i];
+    s.parentNode.replaceChild(document.createTextNode(s.getAttribute('data-tex')), s);
+  }
+  if (l.length && el.normalize) el.normalize();   // bolunmus metin parcalarini birlestir ($...$ tek parcada olsun)
+}
+// Yaklasik LaTeX → HTML (yalniz MathJax yokken). Ic ice suslu parantezleri dogru esler.
 function latexToHtml(s) {
-  s = s.trim();
-  s = s.replace(/\\sqrt\{([^}]+)\}/g,'<span class="sqrt"><span class="sqrt-sembol">\u221a</span><span class="sqrt-icerik">$1</span></span>');
-  s = s.replace(/\^{([^}]+)}/g,'<span class="math-sup">$1</span>');
-  s = s.replace(/\^(\S)/g,'<span class="math-sup">$1</span>');
-  s = s.replace(/_{([^}]+)}/g,'<span class="math-sub">$1</span>');
-  s = s.replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g,'<span class="math-frac"><span class="math-frac-ust">$1</span><span class="math-frac-alt">$2</span></span>');
-  // v4.1.31: Önce çok karakterli komutları çevir (sıralama önemli — uzun olanlar önce).
-  s = s.replace(/\\leq/g,'\u2264').replace(/\\geq/g,'\u2265').replace(/\\neq/g,'\u2260').replace(/\\approx/g,'\u2248').replace(/\\infty/g,'\u221e');
-  // Kısa formlar (\le, \ge) — aynı sembollerin alternatif yazımı; yukarıdaki uzun
-  // formlar zaten çevrildiği için artakalanları yakalar. \\le\b / \\ge\b kelime
-  // sınırı ile yazıldı ki \\leq / \\geq parçaları yanlışlıkla yakalanmasın.
-  s = s.replace(/\\le\b/g,'\u2264').replace(/\\ge\b/g,'\u2265');
-  // Diğer yaygın komutlar
-  s = s.replace(/\\cdot/g,'\u00b7').replace(/\\times/g,'\xd7').replace(/\\div/g,'\xf7').replace(/\\pm/g,'\xb1');
-  s = s.replace(/\\to\b/g,'\u2192').replace(/\\rightarrow/g,'\u2192').replace(/\\leftarrow/g,'\u2190').replace(/\\Rightarrow/g,'\u21d2');
-  s = s.replace(/\\circ/g,'\u00b0').replace(/\\degree/g,'\u00b0');
-  s = s.replace(/\\ldots/g,'\u2026').replace(/\\cdots/g,'\u2026').replace(/\\dots/g,'\u2026');
-  s = s.replace(/\\pi/g,'\u03c0').replace(/\\alpha/g,'\u03b1').replace(/\\beta/g,'\u03b2').replace(/\\theta/g,'\u03b8');
-  s = s.replace(/\\[a-zA-Z]+/g,'');
-  return s;
+  function esc(x) { return String(x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+  // s[i] === '{' ise eslesen '}' konumu
+  function kapanis(str, i) { var d = 0; for (var j = i; j < str.length; j++) { if (str[j] === '{') d++; else if (str[j] === '}') { d--; if (d === 0) return j; } } return -1; }
+  function grup(str, i) {   // {…} ya da tek karakter oku → [icerik, sonrakiKonum]
+    while (str[i] === ' ') i++;
+    if (str[i] === '{') { var k = kapanis(str, i); if (k < 0) return [str.slice(i + 1), str.length]; return [str.slice(i + 1, k), k + 1]; }
+    if (str[i] === '\\') { var m = str.slice(i).match(/^\\[a-zA-Z]+/); if (m) return [m[0], i + m[0].length]; }
+    return [str[i] || '', i + 1];
+  }
+  var SEMBOL = { leq:'≤', le:'≤', geq:'≥', ge:'≥', neq:'≠', ne:'≠', approx:'≈', infty:'∞',
+    cdot:'·', times:'×', div:'÷', pm:'±', mp:'∓', to:'→', rightarrow:'→', leftarrow:'←',
+    Rightarrow:'⇒', Leftarrow:'⇐', Leftrightarrow:'⇔', circ:'°', degree:'°', ldots:'…', cdots:'⋯',
+    dots:'…', pi:'π', alpha:'α', beta:'β', gamma:'γ', theta:'θ', lambda:'λ', mu:'μ', sigma:'σ',
+    Delta:'Δ', angle:'∠', measuredangle:'∡', triangle:'△', perp:'⊥', parallel:'∥', in:'∈', notin:'∉',
+    subset:'⊂', subseteq:'⊆', cup:'∪', cap:'∩', emptyset:'∅', varnothing:'∅', 'lt':'&lt;', 'gt':'&gt;',
+    '%':'%', ',':' ', ';':' ', ':':' ', '!':'', quad:' ', qquad:'  ', '{':'{', '}':'}', '$':'$', backslash:'\\' };
+  function cevir(str) {
+    var o = '', i = 0;
+    while (i < str.length) {
+      var c = str[i];
+      if (c === '\\') {
+        var m = str.slice(i + 1).match(/^([a-zA-Z]+|.)/); if (!m) { i++; continue; }
+        var ad = m[1]; i += 1 + ad.length;
+        if (ad === 'frac' || ad === 'dfrac' || ad === 'tfrac') {
+          var a = grup(str, i); var b = grup(str, a[1]); i = b[1];
+          o += '<span class="math-frac"><span class="math-frac-ust">' + cevir(a[0]) + '</span><span class="math-frac-alt">' + cevir(b[0]) + '</span></span>';
+        } else if (ad === 'sqrt') {
+          var der = '';
+          if (str[i] === '[') { var k2 = str.indexOf(']', i); if (k2 > 0) { der = str.slice(i + 1, k2); i = k2 + 1; } }
+          var g = grup(str, i); i = g[1];
+          o += (der ? '<sup style="font-size:.65em;margin-right:-.25em">' + cevir(der) + '</sup>' : '') +
+               '<span class="sqrt"><span class="sqrt-sembol">√</span><span class="sqrt-icerik">' + cevir(g[0]) + '</span></span>';
+        } else if (ad === 'hat' || ad === 'widehat') {
+          var h = grup(str, i); i = h[1]; o += cevir(h[0]) + '̂';
+        } else if (ad === 'overline' || ad === 'bar' || ad === 'overrightarrow' || ad === 'vec') {
+          var ov = grup(str, i); i = ov[1];
+          o += '<span style="text-decoration:overline">' + cevir(ov[0]) + '</span>' + (ad === 'overrightarrow' || ad === 'vec' ? '⃗' : '');
+        } else if (ad === 'text' || ad === 'mathrm' || ad === 'textbf' || ad === 'mathbf' || ad === 'operatorname') {
+          var tx = grup(str, i); i = tx[1]; o += (ad === 'textbf' || ad === 'mathbf') ? '<b>' + cevir(tx[0]) + '</b>' : cevir(tx[0]);
+        } else if (ad === 'left' || ad === 'right' || ad === 'big' || ad === 'Big' || ad === 'displaystyle') {
+          if (str[i] === '.') i++;
+        } else if (SEMBOL.hasOwnProperty(ad)) {
+          o += SEMBOL[ad];
+        } // bilinmeyen komut: yazilmaz
+      } else if (c === '^' || c === '_') {
+        var u = grup(str, i + 1); i = u[1];
+        o += '<span class="' + (c === '^' ? 'math-sup' : 'math-sub') + '">' + cevir(u[0]) + '</span>';
+      } else if (c === '{' || c === '}') {
+        i++;
+      } else {
+        o += esc(c); i++;
+      }
+    }
+    return o;
+  }
+  return cevir(String(s).trim());
 }
 document.addEventListener('DOMContentLoaded', function() {
   // v4.1.32: Sayfa yüklendiğinde tüm body'deki çift backslash'ları normalize et.

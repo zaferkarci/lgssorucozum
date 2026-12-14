@@ -655,6 +655,8 @@ const app = express();
 // v4.16.46: Duyuru görseli base64 olarak POST edildiğinden varsayılan 100kb limiti yetersiz.
 app.use(express.json({ limit: '12mb' }));
 app.use(express.urlencoded({ extended: true, limit: '12mb' }));
+// v5.0.4.1: Yerel MathJax ve benzeri degismeyen ucuncu parti dosyalar — tarayici 30 gun saklar (surum ?v= ile degisir)
+app.use('/vendor', express.static(path.join(__dirname, 'public', 'vendor'), { maxAge: '30d', immutable: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 
 // v4.17.3: TASINMA MODU — eski adres (Render) icin. TASINDI=1 ise tum istekler

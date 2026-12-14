@@ -39,9 +39,13 @@ const ACIKLAMA = {
     YEDEK_RISKI: 'Yavas baglantida yedek ceviricinin bozdugu komut'
 };
 
-// Yedek ceviricinin (panel.ejs latexToHtml) dogru cevirdigi komutlar
-const YEDEK_BILINEN = new Set(['sqrt', 'frac', 'leq', 'geq', 'neq', 'approx', 'infty', 'le', 'ge', 'cdot', 'times', 'div', 'pm',
-    'to', 'rightarrow', 'leftarrow', 'Rightarrow', 'circ', 'degree', 'ldots', 'cdots', 'dots', 'pi', 'alpha', 'beta', 'theta']);
+// Yedek ceviricinin (panel.ejs latexToHtml, v5.0.4.1) yaklasik gosterebildigi komutlar
+const YEDEK_BILINEN = new Set(['sqrt', 'frac', 'dfrac', 'tfrac', 'hat', 'widehat', 'overline', 'bar', 'vec', 'overrightarrow',
+    'text', 'mathrm', 'textbf', 'mathbf', 'operatorname', 'left', 'right', 'big', 'Big', 'displaystyle',
+    'leq', 'le', 'geq', 'ge', 'neq', 'ne', 'approx', 'infty', 'cdot', 'times', 'div', 'pm', 'mp', 'to', 'rightarrow', 'leftarrow',
+    'Rightarrow', 'Leftarrow', 'Leftrightarrow', 'circ', 'degree', 'ldots', 'cdots', 'dots', 'pi', 'alpha', 'beta', 'gamma', 'theta',
+    'lambda', 'mu', 'sigma', 'Delta', 'angle', 'measuredangle', 'triangle', 'perp', 'parallel', 'in', 'notin', 'subset', 'subseteq',
+    'cup', 'cap', 'emptyset', 'varnothing', 'lt', 'gt', 'quad', 'qquad', 'backslash']);
 
 function dolarSay(t) { return (t.replace(/\\\$/g, '').match(/\$/g) || []).length; }
 function formuller(t) {
@@ -70,7 +74,7 @@ function incele(t) {
         if (/\\\\/.test(ic)) bulgu.push(['CIFT_TERS', '$' + ic.slice(0, 80) + '$']);
         const komutlar = (ic.match(/\\([a-zA-Z]+)/g) || []).map(k => k.slice(1));
         const bilinmeyen = komutlar.filter(k => !YEDEK_BILINEN.has(k));
-        const icIce = /\\frac\{[^}]*\{/.test(ic) || /\\sqrt\[/.test(ic);
+        const icIce = false;   // v5.0.4.1: yedek cevirici ic ice {} ve \\sqrt[n] destekliyor
         if (bilinmeyen.length || icIce) bulgu.push(['YEDEK_RISKI', '$' + ic.slice(0, 80) + '$' + (bilinmeyen.length ? '  (\\' + [...new Set(bilinmeyen)].join(', \\') + ')' : '  (ic ice / kok derecesi)')]);
     });
     return bulgu;
