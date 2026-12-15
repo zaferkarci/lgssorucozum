@@ -59,7 +59,7 @@ async function main() {
             (o.sald + '(' + o.saldK + ')').padStart(10) + '        ' + (o.sav + '(' + o.savK + ')').padStart(9) + '       ' +
             String(o.supheliK).padStart(5) + '     ' + (sn(o.kazanSureMedyan) + ' sn').padStart(8) + '    |     ' +
             yuzde(o.sonDogru) + '  ' + (sn(o.sonMedyanSure) + ' sn').padStart(7) + '  ' + yuzde(o.sonHizli) + ' |  ' +
-            String(o.toplamCevap).padStart(5) + '     ' + (o.engelSimdi ? 'KAPALI (hizli isaretleme)' : 'acik'));
+            String(o.toplamCevap).padStart(5) + '     ' + (o.engelSimdi ? (o.engelSebep === 'dusuk-isabet' ? 'KAPALI (dusuk dogru orani: bu sinifta %' + Math.round((o.seviyeDogru || 0) * 100) + ', ' + o.seviyeN + ' cevap)' : 'KAPALI (hizli isaretleme)') : 'acik'));
     }
     console.log('\nOZET: ' + oz.toplam + ' duello | sans eseri sureyle kazanilan (K1): ' + oz.k1 + ' (%' + Math.round(100 * oz.k1 / oz.toplam) + ') | hizli isaretlerken acilan (K2): ' + oz.k2 + ' | yeni kurallarla degisecek: ' + oz.biri);
     console.log('(Yalniz okundu; veritabaninda hicbir sey degismedi.)');

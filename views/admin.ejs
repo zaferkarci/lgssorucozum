@@ -3974,6 +3974,7 @@ function gosterExcelHata(msg) {
       Oyundaki düello kurallarıyla aynı eşikler kullanılır:<br>
       <b>Geçerli süre:</b> en az <%= E.TABAN_SN %> sn ve sorunun doğru çözüm süresi ortancasının %<%= Math.round((E.ORAN||0)*100) %>'i. Daha kısa doğrular <b style="color:#c62828;">şans eseri</b> sayılır.<br>
       <b>Hızlı işaretleme:</b> son <%= E.SON_CEVAP %> cevapta doğru oranı %<%= Math.round((E.ISABET||0)*100) %>'ın altında <u>ve</u> cevapların en az %<%= Math.round((E.HIZLI_ORAN||0)*100) %>'i <%= E.HIZLI_SN %> sn'den kısa → saldırı kapalı.<br>
+      <b>Düşük doğru oranı:</b> bu sınıf seviyesindeki (son sınıf atlamadan sonraki) tüm cevaplarda doğru oranı %<%= Math.round((E.SEVIYE_ISABET||0.4)*100) %>'ın altında (en az <%= E.SEVIYE_EN_AZ || 10 %> cevap) → saldırı kapalı, süreye bakılmaz.<br>
       <span style="color:#888;">K1: kazananın süresi şans eseri, yeni kuralla bu sonuç olmazdı. K2: saldıran o an hızlı işaretliyordu, yeni kuralla saldıramazdı.</span>
     </div>
     <form method="GET" action="/admin" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; font-size:13px;">
@@ -4025,7 +4026,7 @@ function gosterExcelHata(msg) {
           <td><%= daSn(o.sonMedyanSure) %><%= o.sonMedyanSure!=null ? ' sn' : '' %></td>
           <td style="<%= (o.sonHizli!=null && o.sonHizli >= E.HIZLI_ORAN) ? 'color:#c62828; font-weight:700;' : '' %>"><%= daYz(o.sonHizli) %></td>
           <td><%= o.toplamCevap %> <span style="color:#999;">(%<%= o.toplamDogru==null ? '-' : Math.round(o.toplamDogru*100) %> doğru)</span></td>
-          <td style="white-space:nowrap;"><%- o.engelSimdi ? '<b style="color:#c62828;">⛔ Kapalı</b> <span style="color:#c62828;">hızlı işaretleme</span>' : (o.sonN < E.EN_AZ_CEVAP ? '<span style="color:#999;">açık (az cevap)</span>' : '<span style="color:#2e7d32;">✓ Açık</span>') %></td>
+          <td style="white-space:nowrap;"><%- o.engelSimdi ? '<b style="color:#c62828;">⛔ Kapalı</b> <span style="color:#c62828;">' + (o.engelSebep === 'dusuk-isabet' ? 'düşük doğru oranı (bu sınıfta %' + Math.round((o.seviyeDogru||0)*100) + ', ' + o.seviyeN + ' cevap)' : 'hızlı işaretleme') + '</span>' : (o.sonN < E.EN_AZ_CEVAP ? '<span style="color:#999;">açık (az cevap)</span>' : '<span style="color:#2e7d32;">✓ Açık</span>') %></td>
         </tr>
       <% }); %>
       </tbody>

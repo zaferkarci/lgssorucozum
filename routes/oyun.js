@@ -687,6 +687,8 @@ router.post('/oyun/duello', async (req, res) => {
         if (ben.sonSaldiriTarih && ayniGunMu(ben.sonSaldiriTarih, new Date())) return res.json({ ok: false, hata: 'Bugun saldiri hakkin doldu (gunde 1).' });
         // v4.17.37-2: HIZLI ISARETLEME — son 50 cevapta dogru orani %40 alti VE cevaplarin %25+'i 5 sn'den kisaysa saldiri kapali
         const engel = await duelloKural.saldiriEngeli(BEN);
+        // v5.0.5.0: DUSUK DOGRU ORANI — bu sinif seviyesindeki tum cevaplarda dogru orani %40 altindaysa saldiri kapali
+        if (engel.engel && engel.sebep === 'dusuk-isabet') return res.json({ ok: false, sebep: 'dusuk-isabet', hata: 'Duello saldirisi su an kapali: bu sinifta cevapladigin ' + engel.n + ' sorunun yalniz %' + Math.round(engel.dogruOran * 100) + "'ini dogru cozdun. Saldiri icin dogru oraninin en az %" + Math.round(duelloKural.ESIK.SEVIYE_ISABET * 100) + ' olmasi gerekir. Sorulari dikkatle cozdukce saldiri hakkin kendiliginden acilir. Topraklarini savunmaya devam edebilirsin.' });
         if (engel.engel) return res.json({ ok: false, sebep: 'hizli-isaretleme', hata: 'Duello su an kapali: son ' + engel.n + ' cevabinin yalniz %' + Math.round(engel.dogruOran * 100) + "'i dogru ve %" + Math.round(engel.hizliOran * 100) + "'i 5 saniyeden kisa. Sorulari okumadan isaretliyor gorunuyorsun. Sorulari dikkatle cozdukce duello hakkin geri acilir (son 50 cevapta en az %40 dogru ya da 5 sn alti cevaplar %25'ten az)." });
         const benDogru = await CevapKaydi.find({ kullaniciAdi: BEN, dogruMu: true }, 'soruId sure').lean();
         const rakipDogru = await CevapKaydi.find({ kullaniciAdi: RAKIP, dogruMu: true }, 'soruId sure').lean();

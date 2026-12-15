@@ -9,11 +9,15 @@
 //   2) HIZLI ISARETLEME: saldiranin son 50 cevabinda dogru orani %40'in altinda VE cevaplarin en az %25'i 5 sn'den
 //      kisaysa saldiri acilamaz. Zayif ama dikkatle cozen ogrenci (yavas cevaplar) etkilenmez.
 //      En az 10 cevabi olmayan degerlendirilmez.
+//   3) DUSUK DOGRU ORANI (v5.0.5.0): saldiranin BU SINIF SEVIYESINDEKI (son sinif atlamadan sonraki) tum cevaplarinda
+//      dogru orani %40'in altindaysa saldiri acilamaz — sureye bakilmaz. En az 10 cevap yoksa degerlendirilmez.
+//      Oran %40'a cikinca saldiri kendiliginden acilir. Savunma ve puan etkilenmez.
 
 const Soru = require('../models/Soru');
 const CevapKaydi = require('../models/CevapKaydi');
 const DuelloKayit = require('../models/DuelloKayit');
 const OyunHucre = require('../models/OyunHucre');
+const Kullanici = require('../models/Kullanici');
 
 const ESIK = {
     TABAN_SN: 5,       // gecerli sure tabani
@@ -22,7 +26,9 @@ const ESIK = {
     ISABET: 0.40,      // bu dogru oraninin altinda ...
     HIZLI_SN: 5,       // ... ve bu sureden kisa cevaplar
     HIZLI_ORAN: 0.25,  // ... en az bu oranda ise saldiri kapali
-    EN_AZ_CEVAP: 10
+    EN_AZ_CEVAP: 10,
+    SEVIYE_ISABET: 0.40,   // v5.0.5.0: bu sinif seviyesindeki tum cevaplarda dogru orani bunun altindaysa saldiri kapali
+    SEVIYE_EN_AZ: 10       //   en az bu kadar cevap varsa degerlendirilir
 };
 
 function medyan(a) {
@@ -49,9 +55,24 @@ function hizliIsaretleme(cevaplar) {
     const hizliOran = l.filter(c => typeof c.sure === 'number' && c.sure < ESIK.HIZLI_SN).length / n;
     return { engel: dogruOran < ESIK.ISABET && hizliOran >= ESIK.HIZLI_ORAN, n, dogruOran, hizliOran };
 }
+// v5.0.5.0: bu sinif seviyesindeki (son sinif atlamadan sonraki) tum cevaplar: { n, dogru } → durum
+function seviyeIsabet(n, dogru) {
+    if (!n || n < ESIK.SEVIYE_EN_AZ) return { engel: false, n: n || 0, dogruOran: null };
+    const dogruOran = dogru / n;
+    return { engel: dogruOran < ESIK.SEVIYE_ISABET, n, dogruOran };
+}
+// Saldiri acik mi? Doner: { engel, sebep: 'hizli-isaretleme' | 'dusuk-isabet' | null, n, dogruOran, hizliOran }
 async function saldiriEngeli(kullaniciAdi) {
     const l = await CevapKaydi.find({ kullaniciAdi }, 'dogruMu sure').sort({ tarih: -1 }).limit(ESIK.SON_CEVAP).lean();
-    return hizliIsaretleme(l);
+    const h = hizliIsaretleme(l);
+    if (h.engel) return Object.assign(h, { sebep: 'hizli-isaretleme' });
+    const k = await Kullanici.findOne({ kullaniciAdi }, 'sonSinifAtlamaTarihi').lean();
+    const f = { kullaniciAdi };
+    if (k && k.sonSinifAtlamaTarihi) f.tarih = { $gte: k.sonSinifAtlamaTarihi };
+    const a = await CevapKaydi.aggregate([{ $match: f }, { $group: { _id: null, n: { $sum: 1 }, d: { $sum: { $cond: ['$dogruMu', 1, 0] } } } }]);
+    const s = seviyeIsabet(a.length ? a[0].n : 0, a.length ? a[0].d : 0);
+    if (s.engel) return { engel: true, sebep: 'dusuk-isabet', n: s.n, dogruOran: s.dogruOran, hizliOran: null };
+    return Object.assign(h, { sebep: null, seviyeN: s.n, seviyeDogru: s.dogruOran });
 }
 
 // ---- Gecmis duello analizi (admin sayfasi + komut) ----
@@ -115,19 +136,28 @@ async function duelloAnaliz(secenek) {
         });
     }
 
+    // v5.0.5.0: bu sinif seviyesindeki dogru orani icin son sinif atlama tarihleri
+    const atlama = {};
+    if (adlar.length) (await Kullanici.find({ kullaniciAdi: { $in: adlar } }, 'kullaniciAdi sonSinifAtlamaTarihi').lean())
+        .forEach(k => { if (k.sonSinifAtlamaTarihi) atlama[k.kullaniciAdi] = new Date(k.sonSinifAtlamaTarihi).getTime(); });
+
     const hucreGrup = adlar.length ? await OyunHucre.aggregate([{ $match: { sahip: { $in: adlar } } }, { $group: { _id: '$sahip', n: { $sum: 1 } } }]) : [];
     const hucre = {};
     hucreGrup.forEach(h => { hucre[h._id] = h.n; });
     const oyuncular = Object.values(st).map(s => {
         const l = cevapMap[s.ad] || [], son = l.slice(-ESIK.SON_CEVAP);
         const simdi = hizliIsaretleme(son);
+        const sv = l.filter(c => !atlama[s.ad] || new Date(c.tarih).getTime() >= atlama[s.ad]);
+        const seviye = seviyeIsabet(sv.length, sv.filter(c => c.dogruMu).length);
         return Object.assign(s, {
             rumuz: rumuz[s.ad] || '', hucre: hucre[s.ad] || 0, kazanSureMedyan: medyan(s.kazanSure),
             sonN: son.length, sonDogru: son.length ? son.filter(c => c.dogruMu).length / son.length : null,
             sonMedyanSure: medyan(son.map(c => c.sure)),
             sonHizli: son.length ? son.filter(c => typeof c.sure === 'number' && c.sure < ESIK.HIZLI_SN).length / son.length : null,
             toplamCevap: l.length, toplamDogru: l.length ? l.filter(c => c.dogruMu).length / l.length : null,
-            engelSimdi: simdi.engel
+            seviyeN: seviye.n, seviyeDogru: seviye.dogruOran,
+            engelSimdi: simdi.engel || seviye.engel,
+            engelSebep: simdi.engel ? 'hizli-isaretleme' : (seviye.engel ? 'dusuk-isabet' : null)
         });
     }).sort((a, b) => (b.supheliK - a.supheliK) || (b.saldK - a.saldK));
 
@@ -137,4 +167,4 @@ async function duelloAnaliz(secenek) {
     };
 }
 
-module.exports = { ESIK, medyan, soruRefSure, gecerliSureEsigi, hizliIsaretleme, saldiriEngeli, duelloAnaliz };
+module.exports = { ESIK, medyan, soruRefSure, gecerliSureEsigi, hizliIsaretleme, seviyeIsabet, saldiriEngeli, duelloAnaliz };
