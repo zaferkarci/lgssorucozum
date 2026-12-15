@@ -45,7 +45,14 @@ const YEDEK_BILINEN = new Set(['sqrt', 'frac', 'dfrac', 'tfrac', 'hat', 'widehat
     'leq', 'le', 'geq', 'ge', 'neq', 'ne', 'approx', 'infty', 'cdot', 'times', 'div', 'pm', 'mp', 'to', 'rightarrow', 'leftarrow',
     'Rightarrow', 'Leftarrow', 'Leftrightarrow', 'circ', 'degree', 'ldots', 'cdots', 'dots', 'pi', 'alpha', 'beta', 'gamma', 'theta',
     'lambda', 'mu', 'sigma', 'Delta', 'angle', 'measuredangle', 'triangle', 'perp', 'parallel', 'in', 'notin', 'subset', 'subseteq',
-    'cup', 'cap', 'emptyset', 'varnothing', 'lt', 'gt', 'quad', 'qquad', 'backslash']);
+    'cup', 'cap', 'emptyset', 'varnothing', 'lt', 'gt', 'quad', 'qquad', 'backslash',
+    // v5.0.4.2
+    'square', 'Box', 'blacksquare', 'bigtriangleup', 'triangledown', 'bigtriangledown', 'blacktriangle', 'bigcirc', 'circle', 'diamond',
+    'Diamond', 'lozenge', 'blacklozenge', 'star', 'bigstar', 'heartsuit', 'clubsuit', 'spadesuit', 'diamondsuit', 'checkmark', 'ast',
+    'bullet', 'odot', 'oplus', 'otimes', 'smile', 'frown', 'cong', 'sim', 'simeq', 'equiv', 'propto', 'therefore', 'because', 'mid',
+    'll', 'gg', 'leqslant', 'geqslant', 'nless', 'ngtr', 'supset', 'supseteq', 'forall', 'exists', 'neg', 'wedge', 'vee', 'sum', 'prod',
+    'partial', 'uparrow', 'downarrow', 'leftrightarrow', 'mapsto', 'longrightarrow', 'implies', 'iff', 'epsilon', 'varepsilon', 'delta',
+    'omega', 'Omega', 'phi', 'varphi', 'rho', 'tau', 'Sigma', 'Pi', 'Gamma', 'Lambda', 'Theta', 'prime', 'dagger', 'ell']);
 
 function dolarSay(t) { return (t.replace(/\\\$/g, '').match(/\$/g) || []).length; }
 function formuller(t) {
@@ -124,6 +131,12 @@ async function main() {
         const l = grup[tur];
         const nolar = [...new Set(l.map(x => x.no))];
         console.log('■ ' + tur + ' — ' + ACIKLAMA[tur] + ': ' + l.length + ' yer, ' + nolar.length + ' soru');
+        if (tur === 'YEDEK_RISKI' && l.length) {
+            // v5.0.4.2: yedek ceviricinin tanimadigi komutlarin tam listesi (kac yerde gectigiyle)
+            const say = {};
+            l.forEach(x => { const m = x.ornek.match(/\(([^)]*)\)\s*$/); if (m) m[1].split(',').map(k => k.trim()).filter(k => k.startsWith('\\')).forEach(k => { say[k] = (say[k] || 0) + 1; }); });
+            console.log('  Taninmayan komutlar: ' + Object.keys(say).sort((a, b) => say[b] - say[a]).map(k => k + ' (' + say[k] + ')').join(', '));
+        }
         if (!l.length) { console.log(''); continue; }
         console.log('  Sorular: ' + nolar.slice(0, 60).join(', ') + (nolar.length > 60 ? ' … (+' + (nolar.length - 60) + ')' : ''));
         (SORULAR.length ? l : l.slice(0, ORNEK)).forEach(x => console.log('   #' + x.no + ' [' + (x.durum || '-') + '] ' + x.alan + ': ' + x.ornek));
