@@ -361,7 +361,11 @@ router.post('/soru-guncelle', async (req, res) => {
             { metin: req.body.metin0 }, { metin: req.body.metin1 }, { metin: req.body.metin2 }, { metin: req.body.metin3 }
         ] }, tipAlanlari(req.body))).tam;
         const adaylar = await Soru.find({ sinif: req.body.sinif, ders: req.body.ders, _id: { $ne: req.body.id } }, 'soruNo soruMetni secenekler tip bosluklar eslestirmeSol eslestirmeSag dogruYanlis').lean();
-        const ayni = adaylar.find(a => soruImza(a).tam === yeniImza);
+        // v5.0.6.0: Telafi ekraninda "Farkli sorular" denen ciftler (DuplicateYoksay) burada da engel olmaz
+        //   (imza yalniz soru metni + sik metinlerine bakar; gorseli farkli sorular ayni gorunebilir).
+        const DuplicateYoksay = require('../models/DuplicateYoksay');
+        const yoksay = new Set((await DuplicateYoksay.find({ $or: [{ aId: req.body.id }, { bId: req.body.id }] }, 'anahtar').lean()).map(y => y.anahtar));
+        const ayni = adaylar.find(a => soruImza(a).tam === yeniImza && !yoksay.has(DuplicateYoksay.anahtarUret(req.body.id, a._id)));
         if (ayni) {
             return res.send("<script>alert('Bu degisiklik baska bir soruyla ayni olurdu (Soru No: " + (ayni.soruNo || '?') + "). Kaydedilmedi.'); window.history.back();</script>");
         }
