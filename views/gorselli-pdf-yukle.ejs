@@ -48,6 +48,8 @@
 
 <!-- ADIM 1 -->
 <div id="adim1" class="card">
+  <%# v5.0.7.0: yarida kalan PDF'ler — veritabaninda bekler, kaldigin yerden devam edilir %>
+  <div id="bekleyenKutu" style="display:none; margin-bottom:14px; padding:12px 14px; background:#fff8e1; border:1px solid #ffe082; border-radius:10px;"></div>
   <p style="color:#666; font-size:13px; margin-top:0;">
     PDF'i yükle → yapay zeka soruları çıkarır → görseli olan her alanı PDF sayfasından kırpıp Cloudinary'ye yüklersin.
     Kaydetme ve metin çıkarımı, normal "PDF Yükle" ile aynı motoru kullanır.
@@ -97,7 +99,8 @@
 <!-- ADIM 2: önizleme -->
 <div id="adim2" style="display:none;">
   <div class="card" style="background:#e8f5e9; border-color:#a5d6a7; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-    <b style="color:#2e7d32;">✅ <span id="toplamSoru"></span> soru bulundu. Görselleri kırpıp kaydet.</b>
+    <div><b style="color:#2e7d32;">✅ <span id="toplamSoru"></span> soru bulundu. Görselleri kırpıp kaydet.</b>
+      <div id="bkDurum" style="font-size:12px; color:#555; margin-top:4px;"></div></div>
     <div style="display:flex; gap:8px;">
       <button onclick="kaydet()" class="btn btn-success" style="padding:8px 20px;">💾 Seçilenleri Kaydet</button>
       <button onclick="yenidenBaslat()" class="btn" style="background:#888; color:#fff; padding:8px 16px;">↩ Yeni PDF</button>
@@ -225,6 +228,7 @@ function analizBaslat(){
         });
       }
       gorselAlanlariniNormalizeEt();
+      bekleyenOlustur(_ustUnite, _ustKonu); // v5.0.7.0: PDF + sorular veritabaninda beklesin
       // pdf.js belgesini de hazırla (kırpma için)
       _pdfFile.arrayBuffer().then(function(buf){
         pdfjsLib.getDocument({data:buf}).promise.then(function(doc){ _pdfDoc=doc; });
@@ -263,8 +267,32 @@ function onizleme(){
   document.getElementById('adim2').style.display='block';
 
   sorular.forEach(function(s,i){
-    if(!s.secenekler) s.secenekler=[{metin:'',gorsel:''},{metin:'',gorsel:''},{metin:'',gorsel:''},{metin:'',gorsel:''}];
     var div=document.createElement('div');
+    div.id='kart_'+i;
+    k.appendChild(div);
+    kartCiz(i);
+  });
+  bkDurumYaz();
+  window.scrollTo(0,0);
+}
+
+// v5.0.7.0: tek soru kartini (yeniden) ciz — kaydedilen / cikarilan soru kisa gorunur
+function kartCiz(i){
+    var s=sorular[i];
+    var div=document.getElementById('kart_'+i);
+    if(!div) return;
+    if(!s.secenekler) s.secenekler=[{metin:'',gorsel:''},{metin:'',gorsel:''},{metin:'',gorsel:''},{metin:'',gorsel:''}];
+    if(s._durum==='kaydedildi' || s._durum==='cikarildi'){
+      var kay=(s._durum==='kaydedildi');
+      var ozetMetin=String(s.soruMetni||s.soruOnculu1||'').replace(/<[^>]*>/g,' ').slice(0,110);
+      div.className='card';
+      div.style.cssText='margin-bottom:12px; border-left:4px solid '+(kay?'#34a853':'#9e9e9e')+'; background:'+(kay?'#f1f8e9':'#f5f5f5')+'; padding:10px 14px;';
+      div.innerHTML='<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">'+
+        '<b style="color:'+(kay?'#2e7d32':'#757575')+';">Soru '+(i+1)+' — '+(kay?'✅ Kaydedildi (Soru No: '+escHtml(s._soruNo)+')':'🚫 Eklenmeyecek')+'</b>'+
+        (kay?'':'<button onclick="soruGeriAl('+i+')" class="btn" style="background:#eee; color:#555; padding:4px 12px; font-size:12px;">↩ Geri al</button>')+
+        '</div><div style="font-size:12px; color:#777; margin-top:4px;">'+escHtml(ozetMetin)+'</div>';
+      return;
+    }
     div.className='card'; div.style.cssText='margin-bottom:12px; border-left:4px solid #1a73e8;';
 
     // başlık + meta
@@ -312,12 +340,16 @@ function onizleme(){
     // ── GÖRSEL SLOTLARI ──
     html+='<div style="margin-top:10px; padding:10px; background:#fafafe; border-radius:8px;"><b style="font-size:11px; color:#888;">GÖRSELLER</b><div id="gorseller_'+i+'"></div></div>';
 
+    // v5.0.7.0: soruyu tek basina kaydet / ekleme
+    html+='<div style="display:flex; gap:8px; justify-content:flex-end; align-items:center; flex-wrap:wrap; margin-top:10px;">'+
+      '<span id="kartDurum_'+i+'" style="font-size:12px; color:#666;"></span>'+
+      '<button onclick="soruCikar('+i+')" class="btn" style="background:#eee; color:#666; padding:7px 14px; font-size:13px;">🚫 Bu soruyu ekleme</button>'+
+      '<button id="kartKaydet_'+i+'" onclick="soruTekKaydet('+i+')" class="btn btn-success" style="padding:7px 18px; font-size:13px;">💾 Bu soruyu kaydet</button>'+
+    '</div>';
+
     div.innerHTML=html;
-    k.appendChild(div);
     gorselSlotlariCiz(i);
     konuSecimCiz(i);
-  });
-  window.scrollTo(0,0);
 }
 
 // Görsel slotlarını (soru resmi + öncül resimleri + şık görselleri) çiz
@@ -650,7 +682,7 @@ function cropKapat(){ document.getElementById('cropModal').style.display='none';
 function kaydet(){
   // seçili soruları topla
   var secili=[];
-  document.querySelectorAll('[data-sec]').forEach(function(cb){ if(cb.checked) secili.push(+cb.getAttribute('data-sec')); });
+  document.querySelectorAll('[data-sec]').forEach(function(cb){ var n=+cb.getAttribute('data-sec'); if(cb.checked && (!sorular[n]._durum || sorular[n]._durum==='bekliyor')) secili.push(n); });
   if(!secili.length){ alert('En az bir soru seç.'); return; }
 
   // kırpılmamış [GÖRSEL VAR] kalmış mı? uyar ve temizle (literal marker URL olarak kaydedilmesin)
@@ -665,6 +697,8 @@ function kaydet(){
     if(!confirm('Şu alanlarda görsel kırpılmadı, boş kaydedilecek:\n'+eksik.join(', ')+'\n\nYine de kaydedeyim mi?')) { secili.forEach(gorselSlotlariCiz); return; }
   }
 
+  // v5.0.7.0: bekleyen kayit varsa sorular tek tek kaydedilir (yarida kesilirse kalanlar beklemede kalir)
+  if(_bekleyenId){ siraylaKaydet(secili); return; }
   var gonder=secili.map(function(i){ return sorular[i]; });
   fetch('/pdf-sorulari-kaydet',{ method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ sorular:gonder }) })
     .then(function(r){ return r.json(); })
@@ -679,7 +713,8 @@ function kaydet(){
 }
 
 function yenidenBaslat(){
-  sorular=[]; _pdfFile=null; _pdfDoc=null;
+  sorular=[]; _pdfFile=null; _pdfDoc=null; _bekleyenId=null; clearTimeout(_otoZaman); _otoBekliyor=false;
+  bekleyenListele();
   document.getElementById('adim2').style.display='none';
   document.getElementById('adim3').style.display='none';
   document.getElementById('secilenDosya').style.display='none';
@@ -688,6 +723,209 @@ function yenidenBaslat(){
   document.getElementById('pdfInput').value='';
   document.getElementById('adim1').style.display='block';
 }
+
+// ─── v5.0.7.0: YARIDA KALAN PDF'LER ──────────────────────────────────────────────
+// Analizden sonra PDF ve sorular veritabaninda bekler; degisiklikler otomatik kaydedilir.
+// Her soru "Bu soruyu kaydet" ile tek basina eklenir. Tum sorular bitince PDF sunucudan silinir.
+var _bekleyenId=null, _otoZaman=null, _otoBekliyor=false;
+
+function bkDurumYaz(ek){
+  var el=document.getElementById('bkDurum'); if(!el) return;
+  var top=sorular.length, kay=0, cik=0;
+  sorular.forEach(function(s){ if(s._durum==='kaydedildi') kay++; else if(s._durum==='cikarildi') cik++; });
+  var kalan=top-kay-cik;
+  var t = _bekleyenId
+    ? '☁ Bu PDF sunucuda bekliyor: <b>'+kay+'/'+top+'</b> soru kaydedildi'+(cik?', '+cik+' eklenmeyecek':'')+', <b>'+kalan+'</b> kaldı. Sayfayı kapatsan da "Yarıda kalan PDF\'ler"den devam edebilirsin.'
+    : (kay ? kay+'/'+top+' soru kaydedildi.' : '');
+  if(ek) t+=' <span style="color:#888;">'+ek+'</span>';
+  el.innerHTML=t;
+}
+
+function bekleyenOlustur(unite,konu){
+  if(!_pdfFile || !sorular.length) return;
+  bkDurumYaz('PDF sunucuya saklanıyor…');
+  var fd=new FormData();
+  fd.append('veri', JSON.stringify({ ust:{ sinif:document.getElementById('f_sinif').value, ders:document.getElementById('f_ders').value, unite:unite||'', konu:konu||'' }, sorular:sorular }));
+  fd.append('pdf', _pdfFile, _pdfFile.name);
+  fetch('/admin/bekleyen-pdf',{ method:'POST', credentials:'same-origin', body:fd })
+    .then(function(r){ return r.json(); })
+    .then(function(v){
+      if(!v.ok){ throw new Error(v.hata||'bilinmeyen'); }
+      _bekleyenId=v.id;
+      sorular.forEach(function(s){ if(!s._durum) s._durum='bekliyor'; });
+      bkDurumYaz();
+      otoKaydet(); // olusturma surerken yapilan degisiklikler de gitsin
+    })
+    .catch(function(e){
+      var el=document.getElementById('bkDurum');
+      if(el) el.innerHTML='<span style="color:#c62828;">⚠ PDF sunucuda saklanamadı ('+escHtml(e.message)+'). Bu oturumda kaydetmeye devam edebilirsin ama sayfayı kapatırsan baştan yüklemen gerekir.</span>';
+    });
+}
+
+function otoKaydet(){
+  if(!_bekleyenId) return;
+  _otoBekliyor=true;
+  clearTimeout(_otoZaman);
+  _otoZaman=setTimeout(otoGonder,1200);
+}
+function otoGonder(){
+  if(!_bekleyenId) return;
+  var id=_bekleyenId;
+  fetch('/admin/bekleyen-pdf/'+id+'/sorular',{ method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ sorular:sorular }) })
+    .then(function(r){ return r.json(); })
+    .then(function(v){
+      if(!v.ok) throw new Error(v.hata||'bilinmeyen');
+      if(id!==_bekleyenId) return;
+      _otoBekliyor=false;
+      var d=new Date(); bkDurumYaz('(değişiklikler kaydedildi '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+')');
+    })
+    .catch(function(){
+      if(id!==_bekleyenId) return;
+      bkDurumYaz('<span style="color:#c62828;">(ara kayıt yapılamadı, tekrar denenecek)</span>');
+      clearTimeout(_otoZaman); _otoZaman=setTimeout(otoGonder,10000);
+    });
+}
+// Sayfa kapanirken bekleyen ara kaydi gonder
+window.addEventListener('beforeunload',function(){
+  if(_bekleyenId && _otoBekliyor && navigator.sendBeacon){
+    try { navigator.sendBeacon('/admin/bekleyen-pdf/'+_bekleyenId+'/sorular', new Blob([JSON.stringify({ sorular:sorular })],{ type:'application/json' })); } catch(e){}
+  }
+});
+// Duzenleme fonksiyonlari her degisiklikte ara kayit tetiklesin (asil fonksiyonlar aynen calisir)
+['alanGuncelle','sikMetin','dogruSec','slotaDeger','uniteSecildi','konuSelectDegisti','metaSinifDegisti','metaDersDegisti','konuKutuCiz'].forEach(function(ad){
+  var asil=window[ad]; if(typeof asil!=='function') return;
+  window[ad]=function(){ var r=asil.apply(this,arguments); otoKaydet(); return r; };
+});
+
+// Kirpilmamis gorsel alanlarini bul (kaydet() ile ayni kural); temizle=true ise bosaltir
+function eksikGorseller(i,temizle){
+  var s=sorular[i], eksik=[];
+  ['soruResmi','soruOnculu1Resmi','soruOnculu2Resmi','soruOnculu3Resmi'].forEach(function(a){ if(s[a] && !urlMu(s[a])){ eksik.push(a); if(temizle) s[a]=''; } });
+  (s.secenekler||[]).forEach(function(se,si){ if(se.gorsel && !urlMu(se.gorsel)){ eksik.push('Şık '+'ABCD'[si]); if(temizle) se.gorsel=''; } });
+  return eksik;
+}
+
+function soruTekKaydet(i){
+  var eksik=eksikGorseller(i,false);
+  if(eksik.length && !confirm('Soru '+(i+1)+' — şu alanlarda görsel kırpılmadı, boş kaydedilecek:\n'+eksik.join(', ')+'\n\nYine de kaydedeyim mi?')) return;
+  eksikGorseller(i,true);
+  tekKaydetIstek(i).then(function(v){ if(v && v.tamamlandi) bitti(); }).catch(function(e){ alert('Soru '+(i+1)+' kaydedilemedi: '+e.message); });
+}
+
+// Doner: Promise<{ok, tamamlandi}>
+function tekKaydetIstek(i){
+  var s=sorular[i];
+  var btn=document.getElementById('kartKaydet_'+i), dur=document.getElementById('kartDurum_'+i);
+  if(btn) btn.disabled=true; if(dur) dur.textContent='Kaydediliyor…';
+  var istek = _bekleyenId
+    ? fetch('/admin/bekleyen-pdf/'+_bekleyenId+'/kaydet/'+i,{ method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ soru:s }) })
+    : fetch('/pdf-sorulari-kaydet',{ method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ sorular:[s] }) });
+  return istek.then(function(r){ return r.json(); }).then(function(v){
+    if(!v.ok) throw new Error(v.hata||'bilinmeyen');
+    s._durum='kaydedildi'; s._soruNo=(v.soruNo!=null?v.soruNo:'?');
+    kartCiz(i); bkDurumYaz();
+    return { ok:true, tamamlandi: _bekleyenId ? !!v.tamamlandi : sorular.every(function(x){ return x._durum==='kaydedildi'||x._durum==='cikarildi'; }) };
+  }).catch(function(e){
+    if(btn) btn.disabled=false; if(dur) dur.innerHTML='<span style="color:#c62828;">Kaydedilemedi: '+escHtml(e.message)+'</span>';
+    throw e;
+  });
+}
+
+// "Seçilenleri Kaydet": secili sorular sirayla, tek tek kaydedilir
+function siraylaKaydet(liste){
+  var hatalar=[], son=null;
+  var p=Promise.resolve();
+  liste.forEach(function(i){
+    p=p.then(function(){ return tekKaydetIstek(i).then(function(v){ son=v; }).catch(function(e){ hatalar.push((i+1)+': '+e.message); }); });
+  });
+  p.then(function(){
+    if(son && son.tamamlandi && !hatalar.length){ bitti(); return; }
+    if(hatalar.length) alert('Bazı sorular kaydedilemedi (beklemede kaldı):\n'+hatalar.join('\n'));
+  });
+}
+
+function soruCikar(i){
+  if(!confirm('Soru '+(i+1)+' veritabanına EKLENMEYECEK. Emin misin?\n(Sonradan "Geri al" ile vazgeçebilirsin.)')) return;
+  if(!_bekleyenId){ sorular[i]._durum='cikarildi'; kartCiz(i); bkDurumYaz(); return; }
+  fetch('/admin/bekleyen-pdf/'+_bekleyenId+'/cikar/'+i,{ method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:'{}' })
+    .then(function(r){ return r.json(); })
+    .then(function(v){
+      if(!v.ok) throw new Error(v.hata||'bilinmeyen');
+      sorular[i]._durum='cikarildi'; kartCiz(i); bkDurumYaz();
+      if(v.tamamlandi) bitti();
+    })
+    .catch(function(e){ alert('Yapılamadı: '+e.message); });
+}
+function soruGeriAl(i){
+  if(!_bekleyenId){ sorular[i]._durum='bekliyor'; kartCiz(i); bkDurumYaz(); return; }
+  fetch('/admin/bekleyen-pdf/'+_bekleyenId+'/cikar/'+i,{ method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ geri:true }) })
+    .then(function(r){ return r.json(); })
+    .then(function(v){ if(!v.ok) throw new Error(v.hata||'bilinmeyen'); sorular[i]._durum='bekliyor'; kartCiz(i); bkDurumYaz(); })
+    .catch(function(e){ alert('Yapılamadı: '+e.message); });
+}
+
+// Tum sorular kaydedildi / cikarildi: sunucu PDF'i sildi
+function bitti(){
+  var kay=sorular.filter(function(s){ return s._durum==='kaydedildi'; }).length;
+  _bekleyenId=null; clearTimeout(_otoZaman); _otoBekliyor=false;
+  document.getElementById('adim2').style.display='none';
+  document.getElementById('kaydedilen').textContent=kay;
+  document.getElementById('adim3').style.display='block';
+  window.scrollTo(0,0);
+}
+
+// Yarida kalan PDF listesi (Adim 1'in ustunde)
+function bekleyenListele(){
+  var kutu=document.getElementById('bekleyenKutu');
+  fetch('/admin/bekleyen-pdf',{ credentials:'same-origin' })
+    .then(function(r){ return r.json(); })
+    .then(function(v){
+      var l=(v&&v.ok&&v.liste)||[];
+      if(!l.length){ kutu.style.display='none'; kutu.innerHTML=''; return; }
+      kutu.style.display='block';
+      kutu.innerHTML='<b style="color:#8d6e00;">⏳ Yarıda kalan PDF\'ler</b>'+
+        '<div style="font-size:12px; color:#8d6e00; margin:2px 0 8px;">Kaldığın yerden devam et. Bütün soruları kaydedilen ya da çıkarılan PDF sunucudan kendiliğinden silinir.</div>'+
+        l.map(function(b){
+          return '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:6px 0; border-top:1px solid #ffecb3;">'+
+            '<span style="flex:1; min-width:200px;">📄 <b>'+escHtml(b.ad)+'</b> <span style="color:#888; font-size:12px;">'+new Date(b.guncelleme||b.olusturma).toLocaleString('tr-TR')+'</span><br>'+
+            '<span style="font-size:12px; color:#555;">'+b.kaydedilen+'/'+b.toplam+' soru kaydedildi'+(b.cikarilan?', '+b.cikarilan+' eklenmeyecek':'')+' · <b>'+b.kalan+' kaldı</b></span></span>'+
+            '<button onclick="devamEt(\''+b.id+'\')" class="btn btn-success" style="padding:6px 14px; font-size:13px;">▶ Devam et</button>'+
+            '<button onclick="bekleyenSil(\''+b.id+'\','+b.kalan+')" class="btn" style="background:#eee; color:#c62828; padding:6px 12px; font-size:13px;">🗑 Sil</button>'+
+          '</div>';
+        }).join('');
+    })
+    .catch(function(){ kutu.style.display='none'; });
+}
+
+function devamEt(id){
+  document.getElementById('hataKutu').style.display='none';
+  fetch('/admin/bekleyen-pdf/'+id,{ credentials:'same-origin' })
+    .then(function(r){ return r.json(); })
+    .then(function(v){
+      if(!v.ok) throw new Error(v.hata||'bilinmeyen');
+      _bekleyenId=v.kayit.id; _pdfFile=null; _pdfDoc=null;
+      sorular=(v.kayit.sorular||[]).map(function(s){ if(s._durum==='kaydediliyor') s._durum='bekliyor'; return s; });
+      document.getElementById('adim1').style.display='none';
+      document.getElementById('adim3').style.display='none';
+      onizleme();
+      bkDurumYaz('PDF açılıyor…');
+      return fetch('/admin/bekleyen-pdf/'+id+'/pdf',{ credentials:'same-origin' })
+        .then(function(r){ if(!r.ok) throw new Error('PDF dosyası alınamadı'); return r.arrayBuffer(); })
+        .then(function(buf){ return pdfjsLib.getDocument({data:buf}).promise; })
+        .then(function(doc){ _pdfDoc=doc; bkDurumYaz(); })
+        .catch(function(e){ bkDurumYaz('<span style="color:#c62828;">('+escHtml(e.message)+' — kırpma yapılamaz)</span>'); });
+    })
+    .catch(function(e){ gosterHata('Devam edilemedi: '+e.message); bekleyenListele(); });
+}
+
+function bekleyenSil(id,kalan){
+  if(!confirm('Bu PDF ve kaydedilmemiş '+kalan+' soru silinecek. Daha önce kaydedilen sorular yerinde kalır.\n\nEmin misin?')) return;
+  fetch('/admin/bekleyen-pdf/'+id+'/sil',{ method:'POST', credentials:'same-origin' })
+    .then(function(r){ return r.json(); })
+    .then(function(){ bekleyenListele(); })
+    .catch(function(e){ alert('Silinemedi: '+e.message); });
+}
+bekleyenListele();
 </script>
 </body>
 </html>
