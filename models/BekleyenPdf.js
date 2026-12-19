@@ -7,6 +7,7 @@ const mongoose = require('mongoose');
 //   PDF, 16 MB belge sinirina takilmamak icin GridFS'te durur (20 MB'a kadar).
 const BekleyenPdfSchema = new mongoose.Schema({
     ad:        { type: String, default: '' },     // PDF dosya adi
+    tur:       { type: String, default: '' },     // v5.0.8.3: '' = Gorselli PDF (soru), 'egzersiz' = Egzersiz PDF Yukle
     boyut:     { type: Number, default: 0 },      // bayt
     pdfId:     { type: mongoose.Schema.Types.ObjectId, default: null }, // GridFS dosya id
     ust:       { type: mongoose.Schema.Types.Mixed, default: {} },      // { sinif, ders, unite, konu } ust form

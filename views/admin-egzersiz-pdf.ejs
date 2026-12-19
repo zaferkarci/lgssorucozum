@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Egzersiz PDF Yükle — Admin</title>
+<link rel="stylesheet" href="/style.css">
+<!-- pdf.js (kirpma icin; Gorselli PDF Yukle ile ayni surum) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  body { padding:20px; max-width:1100px; margin:0 auto; }
+  #cropModal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:2000; }
+  #cropModalIc { background:#fff; border-radius:12px; max-width:95vw; max-height:92vh; width:900px; margin:3vh auto; padding:18px; overflow:auto; }
+  .crop-sayfa { position:relative; display:inline-block; margin:0 auto 14px; max-width:100%; }
+  .crop-sayfa canvas { display:block; max-width:100%; height:auto; cursor:crosshair; }
+  .crop-kutu { position:absolute; border:2px solid #1a73e8; background:rgba(26,115,232,.15); pointer-events:auto; cursor:move; }
+  .crop-tutamac { position:absolute; width:14px; height:14px; background:#1a73e8; border:2px solid #fff; border-radius:50%; box-sizing:border-box; }
+  .crop-tutamac.tl{ left:-8px; top:-8px; cursor:nwse-resize; }
+  .crop-tutamac.tr{ right:-8px; top:-8px; cursor:nesw-resize; }
+  .crop-tutamac.bl{ left:-8px; bottom:-8px; cursor:nesw-resize; }
+  .ep-sat { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px; }
+  .ep-sat label { font-size:13px; color:#444; min-width:70px; }
+  .ep-sat input, .ep-sat select { padding:7px 10px; border:1px solid #cfd6de; border-radius:6px; font-size:14px; background:#fff; }
+  .hk { display:inline-block; min-width:30px; padding:2px 6px; border:1px solid #333; border-radius:4px; text-align:center; margin:1px 2px 1px 0; font-size:13px; background:#fff; }
+  .hk.v { background:#f1f3f4; font-weight:600; } .hk.k { border-style:dashed; color:#1a73e8; }
+  .ep-kucuk { font-size:12px; color:#777; }
+  .gp-badge { font-size:12px; padding:3px 10px; border-radius:10px; font-weight:600; }
+  .gp-bekliyor { background:#fff3cd; color:#856404; }
+  .ep-thumb { max-height:90px; max-width:220px; border:1px solid #ddd; border-radius:6px; }
+</style>
+<script src="/js/hd-gorsel.js"></script>
+</head>
+<body>
+
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+  <h2 style="margin:0;">📄 Egzersiz PDF Yükle</h2>
+  <a href="/admin/egzersiz" class="btn" style="background:#888; color:#fff; padding:8px 14px; font-size:13px; text-decoration:none;">← Egzersizler</a>
+</div>
+
+<div id="bekleyenKutu" style="display:none; margin-bottom:14px; padding:12px 14px; background:#fff8e1; border:1px solid #ffe082; border-radius:10px;"></div>
+
+<!-- UST BILGI (her adimda gorunur; kaydedilen maddeler bunu kullanir) -->
+<div class="card" id="ustKart">
+  <div class="ep-sat">
+    <label>Sınıf</label><select id="u_sinif"></select>
+    <label style="min-width:0; margin-left:6px;">Ders</label><select id="u_ders"></select>
+    <label style="min-width:0; margin-left:6px;">Başlangıç kademesi</label><select id="u_kademe"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+    <label style="min-width:0; margin-left:6px;">Durum</label><select id="u_durum"><option value="yayinda">Yayında</option><option value="taslak">Taslak</option></select>
+  </div>
+  <div class="ep-sat" style="margin-bottom:0;">
+    <label>Konu</label><select id="u_konuSec" style="max-width:300px"></select>
+    <input id="u_konuYeni" style="width:260px; display:none;" placeholder="Yeni konu adı">
+  </div>
+</div>
+
+<!-- ADIM 1 -->
+<div id="adim1" class="card">
+  <div class="ep-sat"><label>PDF</label><input type="file" id="pdfInput" accept="application/pdf"></div>
+  <div class="ep-kucuk" style="margin-bottom:10px;">Yapay zekâ sayfadaki yönergeleri, her satırın verilen kısmını ve kutu sayısını okur; cevap anahtarı varsa oradan, yoksa kendisi çözerek cevapları yazar. Sonuçları kaydetmeden önce kontrol edersin.</div>
+  <button id="analizBtn" onclick="analiz()" class="btn btn-success" style="padding:10px 26px;">🔍 Analiz et</button>
+  <span id="analizDurum" class="ep-kucuk" style="margin-left:10px;"></span>
+  <div id="hataKutu" style="display:none; margin-top:10px; padding:10px; background:#ffebee; color:#c62828; border-radius:8px;"></div>
+</div>
+
+<!-- ADIM 2 -->
+<div id="adim2" style="display:none;">
+  <div class="card" style="background:#e8f5e9; border-color:#a5d6a7; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+    <div><b style="color:#2e7d32;">✅ <span id="toplamMadde"></span> madde bulundu. Kontrol et, görseli olanları kırp, kaydet.</b>
+      <div id="bkDurum" style="font-size:12px; color:#555; margin-top:4px;"></div></div>
+    <div style="display:flex; gap:8px;">
+      <button onclick="hepsiniKaydet()" class="btn btn-success" style="padding:8px 20px;">💾 Kalanların hepsini kaydet</button>
+      <button onclick="location.href='/admin/egzersiz-pdf'" class="btn" style="background:#888; color:#fff; padding:8px 16px;">↩ Yeni PDF</button>
+    </div>
+  </div>
+  <div id="liste"></div>
+</div>
+
+<!-- ADIM 3 -->
+<div id="adim3" class="card" style="display:none; text-align:center; padding:30px;">
+  <div style="font-size:46px;">🎉</div>
+  <div style="font-size:20px; font-weight:bold; color:#2e7d32; margin:8px 0;"><span id="kaydedilen"></span> madde eklendi! PDF sunucudan silindi.</div>
+  <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:6px;">
+    <a href="/admin/egzersiz" class="btn" style="padding:10px 24px; text-decoration:none; background:#1a73e8; color:#fff; display:inline-block;">📋 Egzersizler</a>
+    <a href="/admin/egzersiz-pdf" class="btn btn-success" style="padding:10px 24px; text-decoration:none; display:inline-block;">📄 Yeni PDF</a>
+  </div>
+</div>
+
+<!-- KIRPMA MODALI (Gorselli PDF Yukle'den) -->
+<div id="cropModal">
+  <div id="cropModalIc">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <b id="cropBaslik">Görseli kırp</b>
+      <button onclick="cropKapat()" class="btn" style="background:#888; color:#fff; padding:6px 12px;">✕ Kapat</button>
+    </div>
+    <p style="color:#666; font-size:13px; margin-top:0;">İlgili sayfada şeklin üstüne <b>fareyle dikdörtgen çiz</b>. Sonra köşelerden <b>boyutlandır</b>, ortadan <b>sürükleyip taşı</b>; istediğin gibi olunca "Kes ve Yükle"ye bas.</p>
+    <div id="cropSayfalar" style="text-align:center;"></div>
+    <div style="text-align:center; margin-top:12px;">
+      <button id="cropKesBtn" onclick="cropKesVeYukle()" class="btn btn-success" style="padding:10px 26px;" disabled>✂️ Kes ve Yükle</button>
+      <span id="cropDurum" style="margin-left:10px; color:#666; font-size:13px;"></span>
+    </div>
+  </div>
+</div>
+
+<script><%- ayristirKaynak %></script>
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+var KONULAR = <%- JSON.stringify(konular).replace(/</g, '\\u003c') %>;
+var DERSLER = <%- JSON.stringify(dersler) %>;
+var A = window.EgzersizAyristir;
+var maddeler=[], _id=null, _pdfDoc=null, _aktifSlot=null, _cizim=null, _aktifKutu=null, _jest=null, _otoZaman=null, _otoBekliyor=false;
+
+function escHtml(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function json(url, veri){
+  return fetch(url,{ method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'}, body:JSON.stringify(veri||{}) })
+    .then(function(r){ return r.json().then(function(v){ if(!r.ok||!v.ok) throw new Error(v.hata||('HTTP '+r.status)); return v; }); });
+}
+function gorunum(r){
+  return (r.parcalar||[]).map(function(x){
+    if(x.k!=null) return '<span class="hk k">'+escHtml(String(x.k).split('|').join(' / '))+'</span>';
+    return r.duzen==='dizi' ? '<span class="hk v">'+escHtml(x.v)+'</span>' : '<span style="margin:0 4px;">'+escHtml(x.v)+'</span>';
+  }).join('');
+}
+
+// ── Ust bilgi: sinif, ders, konu (sinifin onceki konulari + yeni konu) ──
+(function(){
+  var s=document.getElementById('u_sinif'); for(var n=1;n<=12;n++) s.insertAdjacentHTML('beforeend','<option value="'+n+'">'+n+'. Sınıf</option>');
+  var d=document.getElementById('u_ders'); DERSLER.forEach(function(x){ d.insertAdjacentHTML('beforeend','<option>'+escHtml(x)+'</option>'); });
+})();
+function konuSecDoldur(secili){
+  var sn=document.getElementById('u_sinif').value, k={};
+  KONULAR.forEach(function(x){ if(String(x.sinif)===sn) k[x.konu]=1; });
+  if(secili) k[secili]=1;
+  var l=Object.keys(k).sort(function(a,b){ return a.localeCompare(b,'tr'); });
+  var sel=document.getElementById('u_konuSec');
+  sel.innerHTML=(l.length?'':'<option value="" disabled>(bu sınıfta henüz konu yok)</option>')+l.map(function(x){ return '<option value="'+escHtml(x)+'">'+escHtml(x)+'</option>'; }).join('')+'<option value="__yeni">➕ Yeni konu…</option>';
+  sel.value = secili ? secili : (l.length ? l[0] : '__yeni');
+  document.getElementById('u_konuYeni').style.display = sel.value==='__yeni' ? 'inline-block' : 'none';
+}
+function ust(){
+  var s=document.getElementById('u_konuSec').value;
+  return { sinif:document.getElementById('u_sinif').value, ders:document.getElementById('u_ders').value,
+           konu: s==='__yeni' ? document.getElementById('u_konuYeni').value.trim() : s,
+           kademe:document.getElementById('u_kademe').value, durum:document.getElementById('u_durum').value };
+}
+function ustYukle(u){
+  u=u||{};
+  if(u.sinif) document.getElementById('u_sinif').value=String(u.sinif);
+  if(u.ders) document.getElementById('u_ders').value=u.ders;
+  if(u.baslangicKademe) document.getElementById('u_kademe').value=String(u.baslangicKademe);
+  if(u.durum) document.getElementById('u_durum').value=u.durum;
+  konuSecDoldur(u.konu||'');
+}
+document.getElementById('u_sinif').addEventListener('change',function(){ konuSecDoldur(); otoKaydet(); });
+document.getElementById('u_konuSec').addEventListener('change',function(){ document.getElementById('u_konuYeni').style.display=this.value==='__yeni'?'inline-block':'none'; if(this.value==='__yeni') document.getElementById('u_konuYeni').focus(); otoKaydet(); });
+['u_ders','u_kademe','u_durum','u_konuYeni'].forEach(function(id){ document.getElementById(id).addEventListener('change',otoKaydet); });
+konuSecDoldur();
+
+// ── Adim 1: analiz ──
+function hata(m){ var h=document.getElementById('hataKutu'); h.textContent=m; h.style.display='block'; }
+function analiz(){
+  var f=document.getElementById('pdfInput').files[0];
+  document.getElementById('hataKutu').style.display='none';
+  if(!f){ hata('Önce PDF seç.'); return; }
+  if(f.size>20*1024*1024){ hata('PDF en çok 20 MB olabilir.'); return; }
+  var fd=new FormData(); var u=ust();
+  Object.keys(u).forEach(function(k){ fd.append(k,u[k]); });
+  fd.append('pdf',f,f.name);
+  var btn=document.getElementById('analizBtn'); btn.disabled=true;
+  document.getElementById('analizDurum').textContent='Yapay zekâ PDF\'i okuyor… (sayfa sayısına göre 20-60 sn)';
+  fetch('/admin/egzersiz-pdf/analiz',{ method:'POST', credentials:'same-origin', body:fd })
+    .then(function(r){ return r.json(); })
+    .then(function(v){
+      if(!v.ok) throw new Error(v.hata||'bilinmeyen');
+      _id=v.id; maddeler=v.maddeler;
+      document.getElementById('analizDurum').textContent='';
+      adim2Ac();
+      f.arrayBuffer().then(function(buf){ return pdfjsLib.getDocument({data:buf}).promise; }).then(function(doc){ _pdfDoc=doc; });
+    })
+    .catch(function(e){ btn.disabled=false; document.getElementById('analizDurum').textContent=''; hata('Analiz edilemedi: '+e.message); });
+}
+function adim2Ac(){
+  document.getElementById('adim1').style.display='none';
+  document.getElementById('bekleyenKutu').style.display='none';
+  document.getElementById('adim2').style.display='block';
+  document.getElementById('toplamMadde').textContent=maddeler.length;
+  var l=document.getElementById('liste'); l.innerHTML='';
+  maddeler.forEach(function(m,i){ var d=document.createElement('div'); d.id='kart_'+i; l.appendChild(d); kartCiz(i); });
+  durumYaz();
+}
+
+// ── Kartlar ──
+function satirBol(s){ var j=String(s||'').indexOf('→'); return j<0 ? { ver:String(s||''), cev:'' } : { ver:s.slice(0,j).trim(), cev:s.slice(j+1).trim() }; }
+function kartCiz(i){
+  var m=maddeler[i], d=document.getElementById('kart_'+i); if(!d) return;
+  if(m._durum==='kaydedildi' || m._durum==='cikarildi'){
+    var kay=m._durum==='kaydedildi';
+    d.className='card'; d.style.cssText='margin-bottom:10px; padding:10px 14px; border-left:4px solid '+(kay?'#34a853':'#9e9e9e')+'; background:'+(kay?'#f1f8e9':'#f5f5f5')+';';
+    d.innerHTML='<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;"><b style="color:'+(kay?'#2e7d32':'#757575')+';">Madde '+(i+1)+' — '+(kay?'✅ Kaydedildi':'🚫 Eklenmeyecek')+'</b>'+
+      (kay?'':'<button onclick="geriAl('+i+')" class="btn" style="background:#eee; color:#555; padding:4px 12px; font-size:12px;">↩ Geri al</button>')+'</div>'+
+      '<div class="ep-kucuk" style="margin-top:4px;">'+escHtml(m.satir)+'</div>';
+    return;
+  }
+  var p=satirBol(m.satir);
+  d.className='card'; d.style.cssText='margin-bottom:10px; border-left:4px solid #1a73e8;';
+  d.innerHTML='<b style="color:#1a73e8;">Madde '+(i+1)+'</b>'+
+    '<div class="ep-sat" style="margin-top:8px;"><label>Yönerge</label><input style="flex:1; min-width:260px" value="'+escHtml(m.yonerge)+'" oninput="alan('+i+',\'yonerge\',this.value)"></div>'+
+    '<div class="ep-sat"><label>Verilen</label><input id="ver_'+i+'" style="flex:1; min-width:260px" value="'+escHtml(p.ver)+'" oninput="satirGuncelle('+i+')"></div>'+
+    '<div class="ep-sat"><label>Cevaplar</label><input id="cev_'+i+'" style="flex:1; min-width:260px" value="'+escHtml(p.cev)+'" oninput="satirGuncelle('+i+')"></div>'+
+    '<div id="oniz_'+i+'" style="margin:6px 0 8px 78px;"></div>'+
+    '<div class="ep-sat" style="align-items:flex-start;"><label>Görsel</label><div id="gorseller_'+i+'" style="flex:1;"></div></div>'+
+    '<div style="display:flex; gap:8px; justify-content:flex-end; align-items:center; flex-wrap:wrap; margin-top:6px;">'+
+      '<span id="kartDurum_'+i+'" class="ep-kucuk"></span>'+
+      '<button onclick="cikar('+i+')" class="btn" style="background:#eee; color:#666; padding:7px 14px; font-size:13px;">🚫 Bu maddeyi ekleme</button>'+
+      '<button id="kartKaydet_'+i+'" onclick="tekKaydet('+i+')" class="btn btn-success" style="padding:7px 18px; font-size:13px;">💾 Bu maddeyi kaydet</button></div>';
+  onizle(i); gorselSlotlariCiz(i);
+}
+function alan(i,a,v){ maddeler[i][a]=v; otoKaydet(); }
+function satirGuncelle(i){
+  var v=document.getElementById('ver_'+i).value.trim(), c=document.getElementById('cev_'+i).value.trim();
+  maddeler[i].satir=(v?v+' ':'')+'→ '+c; onizle(i); otoKaydet();
+}
+function onizle(i){
+  var r=A.satirAyristir(maddeler[i].satir), el=document.getElementById('oniz_'+i); if(!el) return;
+  if(!r||!r.ok){ el.innerHTML='<span style="color:#c62828;">✖ '+escHtml(r?r.hata:'Madde boş')+'</span>'; return; }
+  el.innerHTML=gorunum(r)+(r.uyari?'<div style="color:#b26a00; font-size:13px; margin-top:4px;">⚠ '+escHtml(r.uyari)+'</div>':' <span style="color:#137333;">✓</span>');
+}
+function gorselSlotlariCiz(i){
+  var m=maddeler[i], el=document.getElementById('gorseller_'+i); if(!el) return;
+  el.innerHTML=(m.gorsel?'<img src="'+escHtml(m.gorsel)+'" class="ep-thumb" style="vertical-align:middle; margin-right:8px;">':(m.gorselVar?'<span class="gp-badge gp-bekliyor" style="margin-right:8px;">⚠ Bu madde görselli görünüyor — kırp</span>':'<span class="ep-kucuk" style="margin-right:8px;">Yok</span>'))+
+    '<button onclick="kirpAc('+i+',\'gorsel\')" class="btn" style="padding:5px 12px; font-size:12px;">🖼️ Kırp</button>'+
+    (m.gorsel?' <button onclick="slotaDeger('+i+',\'gorsel\',\'\'); gorselSlotlariCiz('+i+')" class="btn" style="background:#eee; color:#c62828; padding:5px 12px; font-size:12px;">Kaldır</button>':'');
+}
+// Kirpma modali bunu cagirir (Gorselli PDF Yukle ile ayni ad)
+function slotaDeger(i,a,url){ maddeler[i].gorsel=url||''; otoKaydet(); }
+
+// ── Ara kayit ──
+function durumYaz(ek){
+  var top=maddeler.length, kay=0, cik=0;
+  maddeler.forEach(function(m){ if(m._durum==='kaydedildi') kay++; else if(m._durum==='cikarildi') cik++; });
+  document.getElementById('bkDurum').innerHTML='☁ PDF sunucuda bekliyor: <b>'+kay+'/'+top+'</b> madde kaydedildi'+(cik?', '+cik+' eklenmeyecek':'')+', <b>'+(top-kay-cik)+'</b> kaldı. Sayfayı kapatsan da kaldığın yerden devam edebilirsin.'+(ek?' <span style="color:#888;">'+ek+'</span>':'');
+}
+function otoKaydet(){ if(!_id) return; _otoBekliyor=true; clearTimeout(_otoZaman); _otoZaman=setTimeout(otoGonder,1200); }
+function otoGonder(){
+  if(!_id) return; var id=_id;
+  json('/admin/egzersiz-pdf/bekleyen/'+id+'/ara',{ ust:ust(), maddeler:maddeler })
+    .then(function(){ if(id!==_id) return; _otoBekliyor=false; var d=new Date(); durumYaz('(değişiklikler kaydedildi '+('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+')'); })
+    .catch(function(){ if(id!==_id) return; durumYaz('<span style="color:#c62828;">(ara kayıt yapılamadı, tekrar denenecek)</span>'); clearTimeout(_otoZaman); _otoZaman=setTimeout(otoGonder,10000); });
+}
+window.addEventListener('beforeunload',function(){
+  if(_id && _otoBekliyor && navigator.sendBeacon){ try { navigator.sendBeacon('/admin/egzersiz-pdf/bekleyen/'+_id+'/ara', new Blob([JSON.stringify({ ust:ust(), maddeler:maddeler })],{ type:'application/json' })); } catch(e){} }
+});
+
+// ── Kaydet / ekleme ──
+function tekKaydetIstek(i){
+  var m=maddeler[i], btn=document.getElementById('kartKaydet_'+i), dur=document.getElementById('kartDurum_'+i);
+  if(btn) btn.disabled=true; if(dur) dur.textContent='Kaydediliyor…';
+  return json('/admin/egzersiz-pdf/bekleyen/'+_id+'/kaydet/'+i,{ ust:ust(), madde:m }).then(function(v){
+    m._durum='kaydedildi'; kartCiz(i); durumYaz(); return v;
+  }).catch(function(e){ if(btn) btn.disabled=false; if(dur) dur.innerHTML='<span style="color:#c62828;">Kaydedilemedi: '+escHtml(e.message)+'</span>'; throw e; });
+}
+function onKontrol(i, sessiz){
+  var u=ust(); if(!u.konu){ alert('Önce konu seç ya da yaz.'); return false; }
+  var r=A.satirAyristir(maddeler[i].satir);
+  if(!r||!r.ok){ if(!sessiz) alert('Madde '+(i+1)+': '+(r?r.hata:'boş')); return false; }
+  if(sessiz) return true;
+  if(r.uyari && !confirm('Madde '+(i+1)+' uyarı: '+r.uyari+'\n\nYine de kaydedeyim mi?')) return false;
+  if(maddeler[i].gorselVar && !maddeler[i].gorsel && !confirm('Madde '+(i+1)+' görselli görünüyor ama görsel kırpılmadı. Görselsiz kaydedeyim mi?')) return false;
+  return true;
+}
+function tekKaydet(i){ if(!onKontrol(i)) return; tekKaydetIstek(i).then(function(v){ if(v.tamamlandi) bitti(); }).catch(function(e){ alert(e.message); }); }
+function hepsiniKaydet(){
+  var u=ust(); if(!u.konu){ alert('Önce konu seç ya da yaz.'); return; }
+  var adaylar=[], atla=[];
+  maddeler.forEach(function(m,i){
+    if(m._durum&&m._durum!=='bekliyor') return;
+    var r=A.satirAyristir(m.satir);
+    if(!r||!r.ok||r.uyari||(m.gorselVar&&!m.gorsel)) atla.push(i+1); else adaylar.push(i);
+  });
+  if(!adaylar.length){ alert('Doğrudan kaydedilebilecek madde yok.'+(atla.length?' Hatalı, uyarılı ya da görseli kırpılmamış maddeleri tek tek kaydet: '+atla.join(', '):'')); return; }
+  if(!confirm(adaylar.length+' madde kaydedilecek.'+(atla.length?'\nŞunlar atlanacak (hatalı, uyarılı ya da görseli kırpılmamış — tek tek bak): '+atla.join(', '):''))) return;
+  var son=null, hatalar=[], p=Promise.resolve();
+  adaylar.forEach(function(i){ p=p.then(function(){ return tekKaydetIstek(i).then(function(v){ son=v; }).catch(function(e){ hatalar.push((i+1)+': '+e.message); }); }); });
+  p.then(function(){ if(son&&son.tamamlandi&&!hatalar.length){ bitti(); return; } if(hatalar.length) alert('Kaydedilemeyenler:\n'+hatalar.join('\n')); });
+}
+function cikar(i){
+  if(!confirm('Madde '+(i+1)+' EKLENMEYECEK. Emin misin? ("Geri al" ile vazgeçebilirsin)')) return;
+  json('/admin/egzersiz-pdf/bekleyen/'+_id+'/cikar/'+i,{}).then(function(v){ maddeler[i]._durum='cikarildi'; kartCiz(i); durumYaz(); if(v.tamamlandi) bitti(); }).catch(function(e){ alert(e.message); });
+}
+function geriAl(i){
+  json('/admin/egzersiz-pdf/bekleyen/'+_id+'/cikar/'+i,{ geri:true }).then(function(){ maddeler[i]._durum='bekliyor'; kartCiz(i); durumYaz(); }).catch(function(e){ alert(e.message); });
+}
+function bitti(){
+  var kay=maddeler.filter(function(m){ return m._durum==='kaydedildi'; }).length;
+  _id=null; clearTimeout(_otoZaman); _otoBekliyor=false;
+  document.getElementById('adim2').style.display='none';
+  document.getElementById('kaydedilen').textContent=kay;
+  document.getElementById('adim3').style.display='block'; window.scrollTo(0,0);
+}
+
+// ── Yarida kalan PDF'ler ──
+function bekleyenListele(){
+  var kutu=document.getElementById('bekleyenKutu');
+  fetch('/admin/egzersiz-pdf/bekleyen',{ credentials:'same-origin' }).then(function(r){ return r.json(); }).then(function(v){
+    var l=(v&&v.ok&&v.liste)||[];
+    if(!l.length){ kutu.style.display='none'; return; }
+    kutu.style.display='block';
+    kutu.innerHTML='<b style="color:#8d6e00;">⏳ Yarıda kalan egzersiz PDF\'leri</b><div class="ep-kucuk" style="color:#8d6e00; margin:2px 0 8px;">Bütün maddeleri kaydedilen ya da çıkarılan PDF sunucudan kendiliğinden silinir.</div>'+
+      l.map(function(b){
+        return '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:6px 0; border-top:1px solid #ffecb3;">'+
+          '<span style="flex:1; min-width:200px;">📄 <b>'+escHtml(b.ad)+'</b> <span class="ep-kucuk">'+new Date(b.guncelleme||b.olusturma).toLocaleString('tr-TR')+(b.ust&&b.ust.konu?' · '+escHtml(b.ust.sinif)+'. sınıf · '+escHtml(b.ust.konu):'')+'</span><br>'+
+          '<span class="ep-kucuk" style="color:#555;">'+b.kaydedilen+'/'+b.toplam+' madde kaydedildi'+(b.cikarilan?', '+b.cikarilan+' eklenmeyecek':'')+' · <b>'+b.kalan+' kaldı</b></span></span>'+
+          '<button onclick="devamEt(\''+b.id+'\')" class="btn btn-success" style="padding:6px 14px; font-size:13px;">▶ Devam et</button>'+
+          '<button onclick="bekleyenSil(\''+b.id+'\','+b.kalan+')" class="btn" style="background:#eee; color:#c62828; padding:6px 12px; font-size:13px;">🗑 Sil</button></div>';
+      }).join('');
+  }).catch(function(){ kutu.style.display='none'; });
+}
+function devamEt(id){
+  fetch('/admin/egzersiz-pdf/bekleyen/'+id,{ credentials:'same-origin' }).then(function(r){ return r.json(); }).then(function(v){
+    if(!v.ok) throw new Error(v.hata||'bilinmeyen');
+    _id=v.kayit.id; ustYukle(v.kayit.ust);
+    maddeler=(v.kayit.maddeler||[]).map(function(m){ if(m._durum==='kaydediliyor') m._durum='bekliyor'; return m; });
+    adim2Ac(); durumYaz('PDF açılıyor…');
+    return fetch('/admin/egzersiz-pdf/bekleyen/'+id+'/pdf',{ credentials:'same-origin' })
+      .then(function(r){ if(!r.ok) throw new Error('PDF dosyası alınamadı'); return r.arrayBuffer(); })
+      .then(function(buf){ return pdfjsLib.getDocument({data:buf}).promise; })
+      .then(function(doc){ _pdfDoc=doc; durumYaz(); })
+      .catch(function(e){ durumYaz('<span style="color:#c62828;">('+escHtml(e.message)+' — kırpma yapılamaz)</span>'); });
+  }).catch(function(e){ alert('Devam edilemedi: '+e.message); bekleyenListele(); });
+}
+function bekleyenSil(id,kalan){
+  if(!confirm('Bu PDF ve kaydedilmemiş '+kalan+' madde silinecek. Kaydedilmiş maddeler yerinde kalır. Emin misin?')) return;
+  json('/admin/egzersiz-pdf/bekleyen/'+id+'/sil',{}).then(bekleyenListele).catch(function(e){ alert(e.message); });
+}
+bekleyenListele();
+
+// ─── Kırpma modalı (pdf.js) ────────────────────────────────────────────────
+function kirpAc(i,alan){
+  if(!_pdfDoc){ alert('PDF henüz hazır değil, birkaç saniye sonra tekrar dene.'); return; }
+  _aktifSlot={ soruIdx:i, alan:alan }; _cizim=null; _aktifKutu=null; _jest=null;
+  document.getElementById('cropBaslik').textContent='Madde '+(i+1)+' — görseli kırp';
+  document.getElementById('cropDurum').textContent='';
+  document.getElementById('cropKesBtn').disabled=true;
+  document.getElementById('cropModal').style.display='block';
+  var kap=document.getElementById('cropSayfalar'); kap.innerHTML='Sayfalar çiziliyor…';
+
+  var parcalar=[];
+  var n=_pdfDoc.numPages;
+  var sira=Promise.resolve();
+  kap.innerHTML='';
+  for(var p=1;p<=n;p++){ (function(pageNo){
+    sira=sira.then(function(){ return sayfaCiz(pageNo,kap); });
+  })(p); }
+}
+
+function sayfaCiz(pageNo,kap){
+  return _pdfDoc.getPage(pageNo).then(function(page){
+    var vp=page.getViewport({scale:1.6});
+    var wrap=document.createElement('div'); wrap.className='crop-sayfa';
+    var canvas=document.createElement('canvas');
+    canvas.width=vp.width; canvas.height=vp.height;
+    wrap.appendChild(canvas); kap.appendChild(wrap);
+    // canvas'a basınca yeni kutu çizimi başlat
+    canvas.addEventListener('mousedown',function(e){
+      var p=_wrapNokta(wrap,e);
+      _aktifKutu={ wrap:wrap, canvas:canvas, pageIdx:pageNo-1, el:_kutuOlustur(wrap,p.x,p.y,0,0) };
+      _jest={ tip:'ciz', sabitX:p.x, sabitY:p.y };
+      _cizim=null; document.getElementById('cropKesBtn').disabled=true;
+    });
+    return page.render({ canvasContext:canvas.getContext('2d'), viewport:vp }).promise;
+  });
+}
+
+// wrap'e göre CSS-px nokta (sınırlar içine kırpılmış)
+function _wrapNokta(wrap,e){
+  var r=wrap.getBoundingClientRect();
+  return { x:Math.max(0,Math.min(e.clientX-r.left,r.width)), y:Math.max(0,Math.min(e.clientY-r.top,r.height)), rw:r.width, rh:r.height };
+}
+
+// Tutamaçlı kutu oluştur (tek aktif kutu); eskiyi siler
+function _kutuOlustur(wrap,x,y,w,h){
+  document.querySelectorAll('.crop-kutu').forEach(function(el){ el.remove(); });
+  var el=document.createElement('div'); el.className='crop-kutu';
+  ['tl','tr','bl','br'].forEach(function(k){
+    var t=document.createElement('div'); t.className='crop-tutamac '+k; t.setAttribute('data-kose',k); el.appendChild(t);
+    t.addEventListener('mousedown',function(e){ e.stopPropagation(); var p=_wrapNokta(wrap,e); _jest={ tip:'boyut', kose:k, bas:_kutuOku(el) }; });
+  });
+  el.addEventListener('mousedown',function(e){ if(e.target!==el) return; e.stopPropagation(); var p=_wrapNokta(wrap,e); _jest={ tip:'tasi', mx:p.x, my:p.y, bas:_kutuOku(el) }; });
+  wrap.appendChild(el);
+  _kutuYerlestir(el,x,y,w,h);
+  return el;
+}
+function _kutuOku(el){ return { x:parseFloat(el.style.left)||0, y:parseFloat(el.style.top)||0, w:parseFloat(el.style.width)||0, h:parseFloat(el.style.height)||0 }; }
+function _kutuYerlestir(el,x,y,w,h){ el.style.left=x+'px'; el.style.top=y+'px'; el.style.width=w+'px'; el.style.height=h+'px'; }
+
+// Aktif kutudan _cizim (canvas-px kaynak dikdörtgeni) güncelle
+function _cizimGuncelle(){
+  if(!_aktifKutu||!_aktifKutu.el) return;
+  var c=_aktifKutu.canvas, k=_kutuOku(_aktifKutu.el);
+  var oran=c.width / c.getBoundingClientRect().width;
+  _cizim={ canvas:c, pageIdx:_aktifKutu.pageIdx, sx:k.x*oran, sy:k.y*oran, sw:k.w*oran, sh:k.h*oran };
+  document.getElementById('cropKesBtn').disabled=false;
+  document.getElementById('cropDurum').textContent='Kutu hazır — köşelerden boyutlandır, ortadan sürükle, sonra kes.';
+}
+
+// Belge düzeyinde sürükleme (çiz / taşı / boyutlandır) — bir kez bağlanır
+(function(){
+  document.addEventListener('mousemove',function(e){
+    if(!_jest||!_aktifKutu) return;
+    var p=_wrapNokta(_aktifKutu.wrap,e), el=_aktifKutu.el, b=_jest.bas;
+    if(_jest.tip==='ciz'){
+      _kutuYerlestir(el, Math.min(_jest.sabitX,p.x), Math.min(_jest.sabitY,p.y), Math.abs(p.x-_jest.sabitX), Math.abs(p.y-_jest.sabitY));
+    } else if(_jest.tip==='tasi'){
+      var nx=Math.max(0,Math.min(b.x+(p.x-_jest.mx), p.rw-b.w)), ny=Math.max(0,Math.min(b.y+(p.y-_jest.my), p.rh-b.h));
+      _kutuYerlestir(el, nx, ny, b.w, b.h);
+    } else if(_jest.tip==='boyut'){
+      var x1=b.x, y1=b.y, x2=b.x+b.w, y2=b.y+b.h;
+      if(_jest.kose.indexOf('l')>=0) x1=p.x;
+      if(_jest.kose.indexOf('r')>=0) x2=p.x;
+      if(_jest.kose.indexOf('t')>=0) y1=p.y;
+      if(_jest.kose.indexOf('b')>=0) y2=p.y;
+      _kutuYerlestir(el, Math.min(x1,x2), Math.min(y1,y2), Math.abs(x2-x1), Math.abs(y2-y1));
+    }
+  });
+  document.addEventListener('mouseup',function(){
+    if(!_jest) return; _jest=null;
+    if(_aktifKutu&&_aktifKutu.el){
+      var k=_kutuOku(_aktifKutu.el);
+      if(k.w<5||k.h<5){ _aktifKutu.el.remove(); _aktifKutu=null; _cizim=null; document.getElementById('cropKesBtn').disabled=true; document.getElementById('cropDurum').textContent=''; return; }
+      _cizimGuncelle();
+    }
+  });
+})();
+
+// v4.17.28: Ekrandaki sayfa 1,6 olcekle (~115 dpi) cizilir; kesit eskiden bu dusuk cozunurluklu goruntuden aliniyordu
+//   (telefonda ve buyutunce bulanik). Artik secilen bolge, sayfa arka planda 2,5 kat (cok buyuk kesitte 2 kat) daha
+//   yuksek cozunurlukte yeniden cizilerek kesilir. Dosya adindaki _d250/_d200 sayesinde ekranda eski boyutunda gorunur.
+var EKRAN_OLCEK = 1.6;
+function _hdKesit(cz){
+  // Yuksek cozunurluklu kesit: { canvas, yogunluk } ; olmazsa null (eski yonteme donulur)
+  if(!_pdfDoc || cz.pageIdx==null) return Promise.resolve(null);
+  var yog = 2.5;
+  if (cz.sw*yog * cz.sh*yog > 8000000) yog = 2;          // cok buyuk kesit: bellek/dosya siniri
+  return _pdfDoc.getPage(cz.pageIdx+1).then(function(page){
+    var vp=page.getViewport({ scale: EKRAN_OLCEK*yog });
+    var big=document.createElement('canvas'); big.width=Math.ceil(vp.width); big.height=Math.ceil(vp.height);
+    return page.render({ canvasContext:big.getContext('2d'), viewport:vp }).promise.then(function(){
+      var c=document.createElement('canvas'); c.width=Math.round(cz.sw*yog); c.height=Math.round(cz.sh*yog);
+      c.getContext('2d').drawImage(big, cz.sx*yog, cz.sy*yog, cz.sw*yog, cz.sh*yog, 0,0,c.width,c.height);
+      big.width=0; big.height=0; // bellegi birak
+      return { canvas:c, yogunluk:yog };
+    });
+  }).catch(function(){ return null; });
+}
+
+function cropKesVeYukle(){
+  if(!_cizim){ return; }
+  var cz=_cizim;
+  document.getElementById('cropKesBtn').disabled=true;
+  document.getElementById('cropDurum').textContent='Yüksek çözünürlükte hazırlanıyor…';
+  _hdKesit(cz).then(function(hd){
+  var c, yog=null;
+  if(hd){ c=hd.canvas; yog=hd.yogunluk; }
+  else {
+    c=document.createElement('canvas'); c.width=Math.round(cz.sw); c.height=Math.round(cz.sh);
+    c.getContext('2d').drawImage(cz.canvas, cz.sx,cz.sy,cz.sw,cz.sh, 0,0,c.width,c.height);
+  }
+  document.getElementById('cropDurum').textContent='Cloudinary\'ye yükleniyor…';
+
+  c.toBlob(function(blob){
+    if(!blob){ document.getElementById('cropDurum').textContent='Görsel oluşturulamadı.'; document.getElementById('cropKesBtn').disabled=false; return; }
+    var fd=new FormData(); if(yog) fd.append('yogunluk', String(yog)); fd.append('gorsel', blob, 'kirpilan.png');
+    fetch('/gorselli-gorsel-yukle',{ method:'POST', credentials:'same-origin', body:fd })
+      .then(function(r){ return r.json(); })
+      .then(function(v){
+        if(!v.ok||v.hata){ document.getElementById('cropDurum').textContent='Hata: '+(v.hata||'bilinmeyen'); document.getElementById('cropKesBtn').disabled=false; return; }
+        slotaDeger(_aktifSlot.soruIdx, _aktifSlot.alan, v.url);
+        gorselSlotlariCiz(_aktifSlot.soruIdx);
+        cropKapat();
+      })
+      .catch(function(e){ document.getElementById('cropDurum').textContent='Sunucu hatası: '+e.message; document.getElementById('cropKesBtn').disabled=false; });
+  }, 'image/png');
+  });
+}
+
+function cropKapat(){ document.getElementById('cropModal').style.display='none'; _aktifSlot=null; _cizim=null; _aktifKutu=null; _jest=null; }
+</script>
+</body>
+</html>

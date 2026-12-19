@@ -39,7 +39,7 @@
 <div class="ic">
   <div style="display:flex; justify-content:space-between; align-items:center;">
     <h2>🏋️ Egzersizler</h2>
-    <a href="/admin?mod=soruListesi" class="btn gri" style="text-decoration:none;">← Admin</a>
+    <div><a href="/admin/egzersiz-pdf" class="btn" style="text-decoration:none; margin-right:6px;">📄 PDF'ten Yükle</a><a href="/admin?mod=soruListesi" class="btn gri" style="text-decoration:none;">← Admin</a></div>
   </div>
   <div class="kucuk" style="margin-top:4px;">Puansız kısa cevaplı maddeler. Öğrenci cevapları puana, sıralamaya, düelloya ve günlük hedefe girmez.</div>
   <%# v5.0.8.1: kimler gorur %>
@@ -59,8 +59,9 @@
     <div class="sat">
       <label>Sınıf</label><select id="u_sinif"></select>
       <label>Ders</label><select id="u_ders"></select>
-      <label>Konu</label><input id="u_konu" list="konuListe" style="width:260px" placeholder="ör. Sayıları devam ettirme">
-      <datalist id="konuListe"></datalist>
+      <%# v5.0.8.2: konu = secilen sinifin onceki konulari (liste) ya da yeni konu %>
+      <label>Konu</label><select id="u_konuSec" style="max-width:260px"></select>
+      <input id="u_konuYeni" style="width:240px; display:none;" placeholder="Yeni konu adı (ör. Sayıları devam ettirme)">
       <label>Başlangıç kademesi</label><select id="u_kademe"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
       <label>Durum</label><select id="u_durum"><option value="yayinda">Yayında</option><option value="taslak">Taslak</option></select>
     </div>
@@ -85,6 +86,7 @@
   <div class="kart panel" id="p_tek" style="border-radius:0 0 12px 12px;">
     <div id="tekBaslik" style="font-weight:600; margin-bottom:8px;">Yeni madde</div>
     <div class="sat"><label style="min-width:70px">Verilen</label><input id="t_ver" style="flex:1" placeholder="71 72 73   ya da   36 ÷ 4 =   ya da   ☐ + 5 = 12 (☐ ya da [] kutunun yeri)"></div>
+    <div class="sat"><label style="min-width:70px">Görsel</label><input id="t_gor" style="flex:1" placeholder="(isteğe bağlı) görsel linki: https://res.cloudinary.com/…"></div>
     <div class="sat"><label style="min-width:70px">Cevaplar</label><input id="t_cev" style="flex:1" placeholder="74 75 76 77 78 79 80   (her kutu boşlukla; birden çok doğru cevap | ile: sekiz|8; boşluklu cevaplar ; ile)"></div>
     <div id="tekOnizle" style="margin:10px 0; min-height:30px;"></div>
     <button class="btn yesil" id="tekKaydetBtn" onclick="tekKaydet()">💾 Kaydet</button>
@@ -156,11 +158,33 @@ function sekmeAc(s){
   var siniflar={}; MADDELER.forEach(function(m){ siniflar[m.sinif]=1; });
   Object.keys(siniflar).sort(function(a,b){ return a-b; }).forEach(function(n){ fs.insertAdjacentHTML('beforeend','<option value="'+esc(n)+'">'+esc(n)+'. Sınıf</option>'); });
   var d=document.getElementById('u_ders'); DERSLER.forEach(function(x){ d.insertAdjacentHTML('beforeend','<option>'+esc(x)+'</option>'); });
-  var konular={}; MADDELER.forEach(function(m){ konular[m.konu]=1; });
-  document.getElementById('konuListe').innerHTML=Object.keys(konular).sort().map(function(k){ return '<option value="'+esc(k)+'">'; }).join('');
 })();
+// v5.0.8.2: Konu listesi — secilen sinifta daha once kullanilan konular + "Yeni konu"
+var _ekKonular=[]; // bu oturumda eklenen (sayfa yenilenmeden) {sinif, konu}
+function konuSecDoldur(secili){
+  var sn=document.getElementById('u_sinif').value, k={};
+  MADDELER.forEach(function(m){ if(m.sinif===sn) k[m.konu]=1; });
+  _ekKonular.forEach(function(x){ if(x.sinif===sn) k[x.konu]=1; });
+  var l=Object.keys(k).sort(function(a,b){ return a.localeCompare(b,'tr'); });
+  var sel=document.getElementById('u_konuSec');
+  sel.innerHTML=(l.length?'':'<option value="" disabled>(bu sınıfta henüz konu yok)</option>')+
+    l.map(function(x){ return '<option value="'+esc(x)+'">'+esc(x)+'</option>'; }).join('')+'<option value="__yeni">➕ Yeni konu…</option>';
+  if(secili && k[secili]) sel.value=secili; else sel.value=l.length?l[0]:'__yeni';
+  konuYeniGoster();
+}
+function konuYeniGoster(){
+  var yeni=document.getElementById('u_konuSec').value==='__yeni';
+  var inp=document.getElementById('u_konuYeni'); inp.style.display=yeni?'inline-block':'none';
+}
+function konuDeger(){
+  var s=document.getElementById('u_konuSec').value;
+  return s==='__yeni' ? document.getElementById('u_konuYeni').value.trim() : s;
+}
+function konuEklendi(sinif,konu){ if(konu && !_ekKonular.some(function(x){ return x.sinif===sinif&&x.konu===konu; })) _ekKonular.push({ sinif:sinif, konu:konu }); }
+document.getElementById('u_sinif').addEventListener('change',function(){ konuSecDoldur(); });
+document.getElementById('u_konuSec').addEventListener('change',function(){ konuYeniGoster(); if(this.value==='__yeni') document.getElementById('u_konuYeni').focus(); });
 function ust(){
-  return { sinif:document.getElementById('u_sinif').value, ders:document.getElementById('u_ders').value, konu:document.getElementById('u_konu').value.trim(),
+  return { sinif:document.getElementById('u_sinif').value, ders:document.getElementById('u_ders').value, konu:konuDeger(),
            yonerge:document.getElementById('u_yonerge').value.trim(), kademe:document.getElementById('u_kademe').value, durum:document.getElementById('u_durum').value };
 }
 
@@ -179,7 +203,7 @@ function listeCiz(){
     var ist=m.ist||{n:0,d:0};
     return '<tr><td><input type="checkbox" class="sec" value="'+m._id+'"></td>'+
       '<td>'+esc(m.sinif)+'. sınıf<br><span class="kucuk">'+esc(m.konu)+'</span></td>'+
-      '<td>'+(m.yonerge?'<div class="kucuk">'+esc(m.yonerge)+'</div>':'')+gorunum(m)+'</td>'+
+      '<td>'+(m.yonerge?'<div class="kucuk">'+esc(m.yonerge)+'</div>':'')+(m.gorsel?'<img src="'+esc(m.gorsel)+'" alt="" style="max-height:48px; max-width:120px; display:block; margin:2px 0 4px; border-radius:4px;">':'')+gorunum(m)+'</td>'+
       '<td>'+m.baslangicKademe+'</td>'+
       '<td><span class="rozet '+(m.durum==='taslak'?'r-taslak">Taslak':'r-yayin">Yayında')+'</span></td>'+
       '<td>'+(ist.n?ist.n+' · %'+Math.round(ist.d*100/ist.n)+' tam':'—')+'</td>'+
@@ -208,15 +232,17 @@ function tekOnizle(){
   if(!document.getElementById('t_cev').value.trim()){ hedef.innerHTML=''; return; }
   var r=A.satirAyristir(tekSatir());
   if(!r||!r.ok){ hedef.innerHTML='<span style="color:#c62828;">⚠ '+esc(r?r.hata:'')+'</span>'; return; }
-  hedef.innerHTML='<span class="kucuk">Önizleme: </span>'+gorunum(r)+(r.uyari?'<div style="color:#b26a00; font-size:13px; margin-top:4px;">⚠ '+esc(r.uyari)+'</div>':'');
+  var gl=document.getElementById('t_gor').value.trim();
+  hedef.innerHTML=(gl?'<div style="margin-bottom:6px;"><img src="'+esc(gl)+'" alt="görsel açılamadı" style="max-height:160px; max-width:100%; border:1px solid #eee; border-radius:6px;"></div>':'')+'<span class="kucuk">Önizleme: </span>'+gorunum(r)+(r.uyari?'<div style="color:#b26a00; font-size:13px; margin-top:4px;">⚠ '+esc(r.uyari)+'</div>':'');
 }
-['t_ver','t_cev'].forEach(function(id){ document.getElementById(id).addEventListener('input',tekOnizle); });
+['t_ver','t_cev','t_gor'].forEach(function(id){ document.getElementById(id).addEventListener('input',tekOnizle); });
 function duzenle(id){
   var m=MADDELER.find(function(x){ return x._id===id; }); if(!m) return;
   _duzenlenen=id;
   document.getElementById('u_sinif').value=m.sinif; document.getElementById('u_ders').value=m.ders||'Matematik';
-  document.getElementById('u_konu').value=m.konu; document.getElementById('u_yonerge').value=m.yonerge||'';
+  konuSecDoldur(m.konu); document.getElementById('u_yonerge').value=m.yonerge||'';
   document.getElementById('u_kademe').value=String(m.baslangicKademe||1); document.getElementById('u_durum').value=m.durum||'yayinda';
+  document.getElementById('t_gor').value=m.gorsel||'';
   var parca=m.satir.split('→'); document.getElementById('t_ver').value=parca[0].trim(); document.getElementById('t_cev').value=parca.slice(1).join('→').trim();
   document.getElementById('tekBaslik').textContent='Madde düzenleniyor';
   document.getElementById('tekKaydetBtn').textContent='💾 Güncelle';
@@ -224,7 +250,7 @@ function duzenle(id){
   sekmeAc('tek'); tekOnizle();
 }
 function tekSifirla(){
-  _duzenlenen=null; document.getElementById('t_ver').value=''; document.getElementById('t_cev').value='';
+  _duzenlenen=null; document.getElementById('t_gor').value=''; document.getElementById('t_ver').value=''; document.getElementById('t_cev').value='';
   document.getElementById('tekBaslik').textContent='Yeni madde'; document.getElementById('tekKaydetBtn').textContent='💾 Kaydet';
   document.getElementById('tekVazgecBtn').style.display='none'; tekOnizle();
 }
@@ -232,8 +258,10 @@ function tekKaydet(){
   var u=ust(); if(!u.konu){ alert('Konu yaz.'); return; }
   var r=A.satirAyristir(tekSatir()); if(!r||!r.ok){ alert(r?r.hata:'Madde boş.'); return; }
   if(r.uyari && !confirm('Uyarı: '+r.uyari+'\n\nYine de kaydedeyim mi?')) return;
-  var istek=_duzenlenen ? gonder('/admin/egzersiz/'+_duzenlenen+'/guncelle',Object.assign(u,{ satir:tekSatir() })) : gonder('/admin/egzersiz/kaydet',Object.assign(u,{ satirlar:[tekSatir()] }));
-  istek.then(function(){ if(_duzenlenen){ location.reload(); return; } bildir('Kaydedildi'); document.getElementById('t_ver').value=''; document.getElementById('t_cev').value=''; tekOnizle(); _yenile=true; document.getElementById('t_ver').focus(); })
+  var gor=document.getElementById('t_gor').value.trim();
+  if(gor && !/^https?:\/\/\S+$/i.test(gor)){ alert('Görsel linki http(s):// ile başlamalı.'); return; }
+  var istek=_duzenlenen ? gonder('/admin/egzersiz/'+_duzenlenen+'/guncelle',Object.assign(u,{ satir:tekSatir(), gorsel:gor })) : gonder('/admin/egzersiz/kaydet',Object.assign(u,{ satirlar:[{ satir:tekSatir(), gorsel:gor }] }));
+  istek.then(function(){ if(_duzenlenen){ location.reload(); return; } bildir('Kaydedildi'); konuEklendi(u.sinif,u.konu); konuSecDoldur(u.konu); document.getElementById('t_ver').value=''; document.getElementById('t_cev').value=''; document.getElementById('t_gor').value=''; tekOnizle(); _yenile=true; document.getElementById('t_ver').focus(); })
        .catch(function(e){ alert(e.message); });
 }
 var _yenile=false; // yeni eklendiyse Liste'ye donuste sayfa yenilenir
@@ -295,7 +323,7 @@ document.getElementById('ogrAcik').addEventListener('change',function(e){
     bildir(v.ogrencilereAcik ? 'Öğrencilere açıldı' : 'Öğrencilere kapatıldı');
   }).catch(function(err){ e.target.checked=!acik; alert(err.message); });
 });
-konuFiltreDoldur(); listeCiz();
+konuFiltreDoldur(); listeCiz(); konuSecDoldur();
 </script>
 </body>
 </html>

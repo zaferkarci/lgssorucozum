@@ -134,7 +134,7 @@ async function bittiyseSil(id) {
 router.get('/admin/bekleyen-pdf', async (req, res) => {
     if (!adminKontrol(req, res)) return;
     try {
-        const l = await BekleyenPdf.find({}, 'ad boyut olusturma guncelleme sorular._durum').sort({ guncelleme: -1 }).lean();
+        const l = await BekleyenPdf.find({ tur: { $ne: 'egzersiz' } }, 'ad boyut olusturma guncelleme sorular._durum').sort({ guncelleme: -1 }).lean(); // v5.0.8.3: egzersiz PDF'leri kendi sayfasinda
         res.json({ ok: true, liste: l.map(ozet) });
     } catch (e) { res.status(500).json({ hata: e.message }); }
 });
