@@ -42,6 +42,13 @@
     <a href="/admin?mod=soruListesi" class="btn gri" style="text-decoration:none;">← Admin</a>
   </div>
   <div class="kucuk" style="margin-top:4px;">Puansız kısa cevaplı maddeler. Öğrenci cevapları puana, sıralamaya, düelloya ve günlük hedefe girmez.</div>
+  <%# v5.0.8.1: kimler gorur %>
+  <div class="kart" style="margin:12px 0 0; padding:12px 16px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+    <label style="display:flex; align-items:center; gap:8px; font-size:14px; font-weight:600; cursor:pointer; color:#202124;">
+      <input type="checkbox" id="ogrAcik" <%= ogrencilereAcik ? 'checked' : '' %> style="width:20px; height:20px;"> Öğrencilere açık
+    </label>
+    <span class="kucuk" id="ogrAcikYazi"><%= ogrencilereAcik ? 'Öğrenciler ve demo hesaplar panelde 🏋️ Egzersiz menüsünü görüyor.' : 'Şu an yalnız demo hesaplar görüyor. Açınca bütün öğrencilerin panelinde 🏋️ Egzersiz menüsü çıkar.' %></span>
+  </div>
 
   <div class="sekmeler">
     <button class="sekme a" data-s="liste">Liste</button><button class="sekme" data-s="tek">Tek tek ekle</button><button class="sekme" data-s="toplu">Toplu ekle</button><button class="sekme" data-s="uret">Otomatik üret</button>
@@ -279,6 +286,15 @@ function uret(){
   sekmeAc('toplu'); topluOnizle();
 }
 
+// v5.0.8.1: ogrencilere ac/kapat
+document.getElementById('ogrAcik').addEventListener('change',function(e){
+  var acik=e.target.checked;
+  if(!confirm(acik?'Egzersiz BÜTÜN ÖĞRENCİLERE açılacak. Emin misin?':'Egzersiz öğrencilere kapatılacak (demo hesaplar görmeye devam eder). Emin misin?')){ e.target.checked=!acik; return; }
+  gonder('/admin/egzersiz/ayar',{ ogrencilereAcik:acik }).then(function(v){
+    document.getElementById('ogrAcikYazi').textContent = v.ogrencilereAcik ? 'Öğrenciler ve demo hesaplar panelde 🏋️ Egzersiz menüsünü görüyor.' : 'Şu an yalnız demo hesaplar görüyor. Açınca bütün öğrencilerin panelinde 🏋️ Egzersiz menüsü çıkar.';
+    bildir(v.ogrencilereAcik ? 'Öğrencilere açıldı' : 'Öğrencilere kapatıldı');
+  }).catch(function(err){ e.target.checked=!acik; alert(err.message); });
+});
 konuFiltreDoldur(); listeCiz();
 </script>
 </body>

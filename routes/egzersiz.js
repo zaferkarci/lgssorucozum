@@ -11,6 +11,7 @@ const EgzersizKaydi = require('../models/EgzersizKaydi');
 const Kullanici = require('../models/Kullanici');
 const ayristir = require('../services/egzersizAyristir');
 const { egzersizHak } = require('../services/egzersizHak');
+const egzersizAyar = require('../services/egzersizAyar');
 
 // gorselliPdfYukle.js'teki ile ayni session-aware admin kontrolu
 function adminKontrol(req, res) {
@@ -29,11 +30,17 @@ function adminKontrol(req, res) {
     return false;
 }
 // Ogrenci kendi sayfasi; admin onizleme (kayit yazilmaz)
-function ogrenciKontrol(req, res, next) {
+// v5.0.8.1: demo her zaman; ogrenci yalniz "Ogrencilere acik" iken (services/egzersizAyar.js)
+async function ogrenciKontrol(req, res, next) {
     const s = req.session || {};
-    if (s.kullaniciAdi && s.kullaniciAdi === req.params.kullaniciAdi) return next();
-    if (s.adminGirisli === true) { req.adminGorunum = true; return next(); }
-    return res.redirect('/');
+    if (s.adminGirisli === true && s.kullaniciAdi !== req.params.kullaniciAdi) { req.adminGorunum = true; return next(); }
+    if (!(s.kullaniciAdi && s.kullaniciAdi === req.params.kullaniciAdi)) return res.redirect('/');
+    try {
+        const k = await Kullanici.findOne({ kullaniciAdi: s.kullaniciAdi }, 'rol').lean();
+        if (k && await egzersizAyar.erisimVar(k.rol)) return next();
+    } catch (e) { console.error('[egzersiz erisim]', e.message); }
+    if (req.method === 'GET' && !req.path.endsWith('/sonraki')) return res.redirect('/panel/' + encodeURIComponent(s.kullaniciAdi));
+    return res.status(403).json({ hata: 'Egzersiz şu an kapalı.' });
 }
 let _ayristirKaynak = null;
 function ayristirKaynak() {
@@ -62,7 +69,8 @@ router.get('/admin/egzersiz', async (req, res) => {
         const maddeler = await Egzersiz.find({}).sort({ sinif: 1, konu: 1, baslangicKademe: 1, olusturma: 1 }).lean();
         const sayim = await EgzersizKaydi.aggregate([{ $group: { _id: '$egzersizId', n: { $sum: 1 }, d: { $sum: { $cond: ['$tamDogru', 1, 0] } } } }]);
         const ist = {}; sayim.forEach(s => { ist[String(s._id)] = { n: s.n, d: s.d }; });
-        res.render('admin-egzersiz', { maddeler: maddeler.map(m => Object.assign(maddeJson(m), { ist: ist[String(m._id)] || { n: 0, d: 0 } })), dersler: DERSLER, ayristirKaynak: ayristirKaynak() });
+        const ogrencilereAcik = await egzersizAyar.ogrencilereAcikMi();
+        res.render('admin-egzersiz', { ogrencilereAcik, maddeler: maddeler.map(m => Object.assign(maddeJson(m), { ist: ist[String(m._id)] || { n: 0, d: 0 } })), dersler: DERSLER, ayristirKaynak: ayristirKaynak() });
     } catch (e) { console.error('[admin egzersiz]', e.message); res.status(500).send('Hata: ' + e.message); }
 });
 
@@ -82,6 +90,15 @@ router.post('/admin/egzersiz/kaydet', async (req, res) => {
         await Egzersiz.insertMany(docs);
         res.json({ ok: true, eklenen: docs.length });
     } catch (e) { console.error('[egzersiz kaydet]', e.message); res.status(500).json({ hata: e.message }); }
+});
+
+// v5.0.8.1: "Ogrencilere acik" anahtari
+router.post('/admin/egzersiz/ayar', async (req, res) => {
+    if (!adminKontrol(req, res)) return;
+    try {
+        await egzersizAyar.ayarla(req.body && req.body.ogrencilereAcik === true);
+        res.json({ ok: true, ogrencilereAcik: await egzersizAyar.ogrencilereAcikMi() });
+    } catch (e) { res.status(500).json({ hata: e.message }); }
 });
 
 router.post('/admin/egzersiz/:id/guncelle', async (req, res) => {

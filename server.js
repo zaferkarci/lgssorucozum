@@ -792,6 +792,8 @@ app.use(function (req, res, next) {
     return res.status(403).json({ ok: false, hata: 'Önce kendi şifreni belirlemelisin.' });
 });
 
+// v5.0.8.1: panel menusundeki Egzersiz linki icin (ogrencilere acik mi?)
+app.use(require('./services/egzersizAyar').yerelDegisken);
 app.use('/', require('./routes/auth'));
 app.use('/', require('./routes/panel'));
 app.use('/', require('./routes/admin'));
