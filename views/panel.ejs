@@ -291,6 +291,8 @@ document.addEventListener('DOMContentLoaded', function() {
     <% } else { %>
       <a href="/panel/<%= encodeURIComponent(k.kullaniciAdi) %>?mod=soru" class="ptopbar-link <%= mod==='soru'?'aktif':'' %>">Soru Çöz</a>
       <% if (k.rol === 'ogrenci' || k.rol === 'demo') { %><a href="/oyun" class="ptopbar-link" style="background:linear-gradient(135deg,#7b1fa2,#1565c0);color:#fff;border-radius:14px;">🪐 Oyun</a><% } %>
+      <%# v5.0.8.0: Egzersiz (puansiz kisa cevapli maddeler) %>
+      <% if (k.rol === 'ogrenci' || k.rol === 'demo') { %><a href="/egzersiz/<%= encodeURIComponent(k.kullaniciAdi) %>" class="ptopbar-link">🏋️ Egzersiz</a><% } %>
       <a href="/panel/<%= encodeURIComponent(k.kullaniciAdi) %>?mod=takip" class="ptopbar-link <%= mod==='takip'?'aktif':'' %>" id="takipNavLink" style="position:relative;">Takip<span id="bekleyenBadge" style="display:none; position:absolute; top:6px; right:4px; background:#e24b4a; color:white; font-size:9px; font-weight:700; padding:1px 5px; border-radius:8px; line-height:1.4;">0</span></a>
       <a href="/panel/<%= encodeURIComponent(k.kullaniciAdi) %>?mod=haberler" class="ptopbar-link <%= mod==='haberler'?'aktif':'' %>">📰 Haberler</a>
       <%# v4.17.15: Mesajlar — okunmamis admin cevabi varsa kırmızı rozet %>

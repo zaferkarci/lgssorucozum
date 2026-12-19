@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Egzersiz</title>
+<style>
+  * { box-sizing:border-box; }
+  body { margin:0; background:#f0f2f5; font-family:'Segoe UI',Roboto,Arial,sans-serif; color:#202124; }
+  .ic { max-width:560px; margin:0 auto; padding:14px; }
+  .ust { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px; }
+  .ust h2 { margin:0; font-size:19px; }
+  .geri { color:#1a73e8; text-decoration:none; font-weight:600; font-size:14px; cursor:pointer; background:none; border:0; padding:0; }
+  .hak { background:#e3f2fd; color:#1565c0; font-weight:700; border-radius:20px; padding:4px 12px; font-size:13px; white-space:nowrap; }
+  .kart { background:#fff; border-radius:14px; padding:14px; margin-bottom:10px; box-shadow:0 1px 3px rgba(0,0,0,.06); }
+  .konu { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+  .konu .bilgi { flex:1; min-width:0; } .konu b { font-size:15px; }
+  .kucuk { font-size:12px; color:#777; }
+  .cubuk { height:8px; border-radius:4px; background:#e0e0e0; overflow:hidden; margin-top:8px; } .cubuk div { height:100%; background:#43a047; }
+  .btn { display:inline-block; border:0; border-radius:10px; padding:10px 16px; font-weight:600; font-size:14px; color:#fff; background:#1a73e8; cursor:pointer; white-space:nowrap; }
+  .btn:disabled { opacity:.5; }
+  .btn.yesil { background:#43a047; }
+  .yon { font-size:15px; color:#444; margin:2px 0 12px; }
+  .dizi { display:grid; grid-template-columns:repeat(auto-fill, minmax(58px, 1fr)); gap:6px; }
+  .satir { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:22px; justify-content:center; }
+  .h { height:48px; border:1.5px solid #333; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:19px; background:#fff; position:relative; }
+  .h.ver { background:#f1f3f4; font-weight:600; }
+  .satir .h { min-width:76px; padding:0 4px; }
+  .h input { width:100%; height:100%; border:0; text-align:center; font-size:19px; background:transparent; border-radius:6px; color:#202124; font-family:inherit; }
+  .h input:focus { outline:2px solid #1a73e8; }
+  .h.dogru { border-color:#43a047; background:#f1f8e9; } .h.dogru input { color:#2e7d32; font-weight:700; }
+  .h.yanlis { border-color:#e53935; background:#ffebee; } .h.yanlis input { color:#c62828; font-weight:700; height:62%; }
+  .h.yanlis small { position:absolute; bottom:2px; left:0; right:0; text-align:center; font-size:11px; color:#2e7d32; font-weight:700; }
+  .bant { border-radius:12px; padding:12px 14px; font-weight:600; margin-bottom:10px; }
+  .b-yesil { background:#e8f5e9; color:#2e7d32; } .b-kirmizi { background:#ffebee; color:#c62828; } .b-mavi { background:#e3f2fd; color:#1565c0; } .b-sari { background:#fff8e1; color:#8d6e00; }
+  .orta { text-align:center; margin-top:16px; }
+</style>
+</head>
+<body>
+<div class="ic">
+  <div class="ust">
+    <div><a class="geri" href="/panel/<%= encodeURIComponent(k.kullaniciAdi) %>">← Panel</a><h2 id="baslik">🏋️ Egzersiz</h2></div>
+    <span class="hak" id="hakRozet"></span>
+  </div>
+  <% if (onizleme) { %><div class="bant b-sari">Yönetici önizlemesi — cevaplar kaydedilmez.</div><% } %>
+
+  <div id="konuEkrani">
+    <div class="kucuk" style="margin-bottom:10px;">Puanını ve sıralamanı etkilemez. Her gün çözebileceğin egzersiz sayısı, şimdiye kadarki günlük ortalamana göre artar.</div>
+    <% if (!konular.length) { %>
+      <div class="kart kucuk" style="text-align:center; padding:26px;">Sınıfın için henüz egzersiz yok.</div>
+    <% } %>
+    <% konular.forEach(function(kn){ var yuzde = kn.toplam ? Math.round(kn.tamam * 100 / kn.toplam) : 0; %>
+      <div class="kart">
+        <div class="konu">
+          <div class="bilgi"><b><%= kn.konu %></b><div class="kucuk"><%= kn.ders %> · <%= kn.tamam %>/<%= kn.toplam %> madde tam doğru</div></div>
+          <button class="btn<%= kn.tamam && kn.tamam === kn.toplam ? ' yesil' : '' %>" data-konu="<%= kn.konu %>" onclick="konuAc(this.getAttribute('data-konu'))"><%= kn.tamam && kn.tamam === kn.toplam ? 'Tamamlandı ✓' : (kn.tamam ? 'Devam ▶' : 'Başla ▶') %></button>
+        </div>
+        <div class="cubuk"><div style="width:<%= yuzde %>%"></div></div>
+      </div>
+    <% }); %>
+  </div>
+
+  <div id="cozEkrani" style="display:none;">
+    <div id="sonucBant"></div>
+    <div class="kart" id="maddeKart"></div>
+  </div>
+</div>
+
+<script>
+var AD = <%- JSON.stringify(k.kullaniciAdi) %>;
+var HAK = <%- JSON.stringify(hak) %>;
+var ONIZLEME = <%- JSON.stringify(!!onizleme) %>;
+var _konu = null, _madde = null, _bas = 0, _cevaplandi = false;
+
+function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function hakYaz(h){ if(h) HAK=h; document.getElementById('hakRozet').textContent='Bugün '+Math.min(HAK.bugun,HAK.hak)+'/'+HAK.hak; }
+function hakBitti(){ return !ONIZLEME && HAK.kalan<=0; }
+function bitmeEkrani(){
+  document.getElementById('sonucBant').innerHTML='';
+  document.getElementById('maddeKart').innerHTML='<div style="text-align:center; padding:18px 4px;"><div style="font-size:40px;">🌙</div>'+
+    '<div style="font-weight:700; font-size:17px; margin:8px 0;">Bugünlük egzersiz hakkın bitti</div>'+
+    '<div class="kucuk">Bugün '+HAK.bugun+' egzersiz çözdün. Yarın yine gel; düzenli çözdükçe günlük hakkın artar.</div>'+
+    '<div class="orta"><a class="btn" href="/panel/'+encodeURIComponent(AD)+'" style="text-decoration:none;">Panele dön</a></div></div>';
+}
+function konuAc(konu){
+  _konu=konu;
+  document.getElementById('konuEkrani').style.display='none';
+  document.getElementById('cozEkrani').style.display='block';
+  document.getElementById('baslik').innerHTML='<button class="geri" onclick="location.reload()">←</button> '+esc(konu);
+  document.querySelector('.ust .geri').style.display='none';
+  sonraki();
+}
+function sonraki(){
+  document.getElementById('sonucBant').innerHTML='';
+  if(hakBitti()){ bitmeEkrani(); return; }
+  fetch('/egzersiz/'+encodeURIComponent(AD)+'/sonraki?konu='+encodeURIComponent(_konu),{ credentials:'same-origin' })
+    .then(function(r){ return r.json(); })
+    .then(function(v){
+      if(!v.ok) throw new Error(v.hata||'bilinmeyen');
+      hakYaz(v.hak);
+      if(hakBitti()){ bitmeEkrani(); return; }
+      if(!v.madde){
+        document.getElementById('maddeKart').innerHTML='<div style="text-align:center; padding:18px;"><div style="font-size:40px;">🎉</div><b>Bu konudaki bütün maddeleri tam doğru yaptın!</b><div class="orta"><button class="btn" onclick="location.reload()">Konulara dön</button></div></div>';
+        return;
+      }
+      maddeCiz(v.madde);
+    })
+    .catch(function(e){ document.getElementById('maddeKart').innerHTML='<div class="bant b-kirmizi">Yüklenemedi: '+esc(e.message)+'</div>'; });
+}
+function maddeCiz(m){
+  _madde=m; _cevaplandi=false; _bas=Date.now();
+  var ki=0;
+  var govde=(m.parcalar||[]).map(function(p){
+    if(!p.k) return m.duzen==='dizi' ? '<div class="h ver">'+esc(p.v)+'</div>' : '<span>'+esc(p.v)+'</span>';
+    var i=ki++;
+    return '<div class="h" id="hk'+i+'"><input id="gk'+i+'" autocomplete="off" autocapitalize="off" spellcheck="false" '+(p.tip==='sayi'?'inputmode="decimal"':'')+' data-i="'+i+'"></div>';
+  }).join('');
+  document.getElementById('maddeKart').innerHTML=(m.yonerge?'<div class="yon">'+esc(m.yonerge)+'</div>':'')+
+    '<div class="'+(m.duzen==='dizi'?'dizi':'satir')+'">'+govde+'</div>'+
+    '<div class="orta"><button class="btn" id="kontrolBtn" style="padding:12px 40px;" onclick="kontrol()">Kontrol et</button></div>';
+  var girisler=document.querySelectorAll('#maddeKart input');
+  girisler.forEach(function(inp,i){
+    inp.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); if(i<girisler.length-1) girisler[i+1].focus(); else kontrol(); } });
+  });
+  if(girisler[0]) girisler[0].focus();
+}
+function kontrol(){
+  if(_cevaplandi) return;
+  var girisler=Array.prototype.slice.call(document.querySelectorAll('#maddeKart input'));
+  var cevaplar=girisler.map(function(i){ return i.value.trim(); });
+  var bos=cevaplar.filter(function(c){ return !c; }).length;
+  if(bos && !confirm(bos+' kutu boş. Yine de kontrol edeyim mi?')) return;
+  _cevaplandi=true;
+  var btn=document.getElementById('kontrolBtn'); btn.disabled=true;
+  fetch('/egzersiz/'+encodeURIComponent(AD)+'/cevap',{ method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ id:_madde._id, cevaplar:cevaplar, sure:Math.round((Date.now()-_bas)/1000) }) })
+    .then(function(r){ return r.json(); })
+    .then(function(v){
+      if(!v.ok){ if(v.hak){ hakYaz(v.hak); bitmeEkrani(); return; } throw new Error(v.hata||'bilinmeyen'); }
+      hakYaz(v.hak);
+      girisler.forEach(function(inp,i){
+        inp.readOnly=true;
+        var h=document.getElementById('hk'+i);
+        if(v.kutuDogru[i]) h.classList.add('dogru');
+        else { h.classList.add('yanlis'); h.insertAdjacentHTML('beforeend','<small>'+esc(v.dogrular[i])+'</small>'); }
+      });
+      var yanlis=v.kutuDogru.filter(function(x){ return !x; }).length;
+      document.getElementById('sonucBant').innerHTML = v.tamDogru
+        ? '<div class="bant b-yesil">✅ Hepsi doğru!</div>'
+        : '<div class="bant b-kirmizi">❌ '+yanlis+' kutu yanlış. Kırmızı kutunun altında doğru cevap yazıyor. Bu madde sonra tekrar gelecek.</div>';
+      btn.outerHTML='<button class="btn" id="sonrakiBtn" style="padding:12px 40px;" onclick="sonraki()">'+(hakBitti()?'Bitir':'Sonraki ▶')+'</button>';
+      document.getElementById('sonrakiBtn').focus();
+      window.scrollTo(0,0);
+    })
+    .catch(function(e){ _cevaplandi=false; btn.disabled=false; alert('Gönderilemedi: '+e.message); });
+}
+hakYaz();
+</script>
+</body>
+</html>

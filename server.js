@@ -799,6 +799,7 @@ app.use('/', require('./routes/pdfyukle'));
 app.use('/', require('./routes/gorselliPdfYukle'));
 app.use('/', require('./routes/etiket')); // v5.0.0.4: Etiket Yazdir (admin)
 app.use('/', require('./routes/notDefteri')); // v5.0.0.4: Not Defteri (admin)
+app.use('/', require('./routes/egzersiz')); // v5.0.8.0: Egzersiz (puansiz kisa cevapli maddeler)
 app.use('/', require('./routes/takip'));
 app.use('/', require('./routes/oyun')); // v4.9.0: Bilgi Gezegenleri (admin onizleme)
 
