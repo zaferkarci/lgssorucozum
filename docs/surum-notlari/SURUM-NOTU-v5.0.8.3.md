@@ -20,6 +20,15 @@ Görselli PDF Yükle'nin egzersiz hâli. Aynı yapay zekâ (Gemini 2.5 Flash, su
 
 Görselli PDF Yükle'nin "Yarıda kalan PDF'ler" listesi egzersiz PDF'lerini göstermez (tur süzgeci). Başka değişiklik yok.
 
+## Öğrenci ekranı düzeltmesi
+Satır içi maddelerde ("36 ÷ 4 = ☐", "☐ + 5 = 12", "Üçgen sayısı: ☐") kutu aşırı genişleyip alt satıra düşüyordu;
+kutu genişliği sabitlendi (sayı 88 px, metin cevap 150 px).
+
+## Kurulum notu
+Sunucuda v5.0.8.2'nin views/egzersiz.ejs dosyası eksik kaldığı için öğrenci sayfası "konular is not defined" hatası
+veriyordu. **Birleşik paket** (lgssorucozum-v5.0.8.3-birlesik.zip) v5.0.8.1'den bu yana değişen bütün dosyaların son
+hâlini içerir (v5.0.8.2 + v5.0.8.3).
+
 ## Değişen / yeni dosyalar
 - services/egzersizPdfOku.js (yeni)
 - views/admin-egzersiz-pdf.ejs (yeni)
@@ -27,4 +36,6 @@ Görselli PDF Yükle'nin "Yarıda kalan PDF'ler" listesi egzersiz PDF'lerini gö
 - views/admin-egzersiz.ejs ("📄 PDF'ten Yükle" düğmesi)
 - models/BekleyenPdf.js (tur alanı)
 - routes/gorselliPdfYukle.js (bekleyen listesinde tur süzgeci)
-- docs/surum-notlari/SURUM-NOTU-v5.0.8.3.md (yeni)
+- views/egzersiz.ejs (kutu genişliği; v5.0.8.2 değişiklikleriyle birlikte)
+- models/Egzersiz.js (v5.0.8.2: gorsel alanı)
+- docs/surum-notlari/SURUM-NOTU-v5.0.8.2.md, SURUM-NOTU-v5.0.8.3.md

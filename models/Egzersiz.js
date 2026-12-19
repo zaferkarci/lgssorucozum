@@ -11,6 +11,7 @@ const EgzersizSchema = new mongoose.Schema({
     yonerge:  { type: String, default: '' },
     duzen:    { type: String, default: 'satir' },
     parcalar: [{ _id: false, v: String, k: String }],
+    gorsel:   { type: String, default: '' },  // v5.0.8.2: istege bagli gorsel (PDF'ten kirpilip Cloudinary'ye yuklenen link)
     baslangicKademe: { type: Number, default: 1, min: 1, max: 5 }, // istatistik yokken zorluk kademesi
     durum:    { type: String, default: 'yayinda' },                 // 'yayinda' | 'taslak'
     olusturma:{ type: Date, default: Date.now }

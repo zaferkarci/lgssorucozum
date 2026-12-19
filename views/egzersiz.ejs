@@ -25,7 +25,9 @@
   .satir { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:22px; justify-content:center; }
   .h { height:48px; border:1.5px solid #333; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:19px; background:#fff; position:relative; }
   .h.ver { background:#f1f3f4; font-weight:600; }
-  .satir .h { min-width:76px; padding:0 4px; }
+  .satir .h { flex:0 0 auto; width:88px; padding:0 2px; } /* v5.0.8.3: kutu satirda kalsin */
+  .satir .h.metin { width:150px; }
+  .h input { min-width:0; }
   .h input { width:100%; height:100%; border:0; text-align:center; font-size:19px; background:transparent; border-radius:6px; color:#202124; font-family:inherit; }
   .h input:focus { outline:2px solid #1a73e8; }
   .h.dogru { border-color:#43a047; background:#f1f8e9; } .h.dogru input { color:#2e7d32; font-weight:700; }
@@ -44,23 +46,9 @@
   </div>
   <% if (onizleme) { %><div class="bant b-sari">Yönetici önizlemesi — cevaplar kaydedilmez.</div><% } %>
 
-  <div id="konuEkrani">
-    <div class="kucuk" style="margin-bottom:10px;">Puanını ve sıralamanı etkilemez. Her gün çözebileceğin egzersiz sayısı, şimdiye kadarki günlük ortalamana göre artar.</div>
-    <% if (!konular.length) { %>
-      <div class="kart kucuk" style="text-align:center; padding:26px;">Sınıfın için henüz egzersiz yok.</div>
-    <% } %>
-    <% konular.forEach(function(kn){ var yuzde = kn.toplam ? Math.round(kn.tamam * 100 / kn.toplam) : 0; %>
-      <div class="kart">
-        <div class="konu">
-          <div class="bilgi"><b><%= kn.konu %></b><div class="kucuk"><%= kn.ders %> · <%= kn.tamam %>/<%= kn.toplam %> madde tam doğru</div></div>
-          <button class="btn<%= kn.tamam && kn.tamam === kn.toplam ? ' yesil' : '' %>" data-konu="<%= kn.konu %>" onclick="konuAc(this.getAttribute('data-konu'))"><%= kn.tamam && kn.tamam === kn.toplam ? 'Tamamlandı ✓' : (kn.tamam ? 'Devam ▶' : 'Başla ▶') %></button>
-        </div>
-        <div class="cubuk"><div style="width:<%= yuzde %>%"></div></div>
-      </div>
-    <% }); %>
-  </div>
-
-  <div id="cozEkrani" style="display:none;">
+  <%# v5.0.8.2: konu ekrani yok — ogrenci sinif/konu gormez, dogrudan siradaki madde gelir %>
+  <div class="kucuk" style="margin-bottom:10px;">Puanını ve sıralamanı etkilemez. Her gün çözebileceğin egzersiz sayısı, şimdiye kadarki günlük ortalamana göre artar.</div>
+  <div id="cozEkrani">
     <div id="sonucBant"></div>
     <div class="kart" id="maddeKart"></div>
   </div>
@@ -70,7 +58,7 @@
 var AD = <%- JSON.stringify(k.kullaniciAdi) %>;
 var HAK = <%- JSON.stringify(hak) %>;
 var ONIZLEME = <%- JSON.stringify(!!onizleme) %>;
-var _konu = null, _madde = null, _bas = 0, _cevaplandi = false;
+var _madde = null, _bas = 0, _cevaplandi = false;
 
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 function hakYaz(h){ if(h) HAK=h; document.getElementById('hakRozet').textContent='Bugün '+Math.min(HAK.bugun,HAK.hak)+'/'+HAK.hak; }
@@ -82,25 +70,17 @@ function bitmeEkrani(){
     '<div class="kucuk">Bugün '+HAK.bugun+' egzersiz çözdün. Yarın yine gel; düzenli çözdükçe günlük hakkın artar.</div>'+
     '<div class="orta"><a class="btn" href="/panel/'+encodeURIComponent(AD)+'" style="text-decoration:none;">Panele dön</a></div></div>';
 }
-function konuAc(konu){
-  _konu=konu;
-  document.getElementById('konuEkrani').style.display='none';
-  document.getElementById('cozEkrani').style.display='block';
-  document.getElementById('baslik').innerHTML='<button class="geri" onclick="location.reload()">←</button> '+esc(konu);
-  document.querySelector('.ust .geri').style.display='none';
-  sonraki();
-}
 function sonraki(){
   document.getElementById('sonucBant').innerHTML='';
   if(hakBitti()){ bitmeEkrani(); return; }
-  fetch('/egzersiz/'+encodeURIComponent(AD)+'/sonraki?konu='+encodeURIComponent(_konu),{ credentials:'same-origin' })
+  fetch('/egzersiz/'+encodeURIComponent(AD)+'/sonraki',{ credentials:'same-origin' })
     .then(function(r){ return r.json(); })
     .then(function(v){
       if(!v.ok) throw new Error(v.hata||'bilinmeyen');
       hakYaz(v.hak);
       if(hakBitti()){ bitmeEkrani(); return; }
       if(!v.madde){
-        document.getElementById('maddeKart').innerHTML='<div style="text-align:center; padding:18px;"><div style="font-size:40px;">🎉</div><b>Bu konudaki bütün maddeleri tam doğru yaptın!</b><div class="orta"><button class="btn" onclick="location.reload()">Konulara dön</button></div></div>';
+        document.getElementById('maddeKart').innerHTML='<div style="text-align:center; padding:18px;"><div style="font-size:40px;">🎉</div><b>'+(v.toplam?'Şimdilik bütün egzersizleri tam doğru yaptın!':'Şu an egzersiz yok.')+'</b><div class="kucuk" style="margin-top:6px;">Yeni egzersizler eklenince burada çıkacak.</div><div class="orta"><a class="btn" href="/panel/'+encodeURIComponent(AD)+'" style="text-decoration:none;">Panele dön</a></div></div>';
         return;
       }
       maddeCiz(v.madde);
@@ -113,9 +93,10 @@ function maddeCiz(m){
   var govde=(m.parcalar||[]).map(function(p){
     if(!p.k) return m.duzen==='dizi' ? '<div class="h ver">'+esc(p.v)+'</div>' : '<span>'+esc(p.v)+'</span>';
     var i=ki++;
-    return '<div class="h" id="hk'+i+'"><input id="gk'+i+'" autocomplete="off" autocapitalize="off" spellcheck="false" '+(p.tip==='sayi'?'inputmode="decimal"':'')+' data-i="'+i+'"></div>';
+    return '<div class="h'+(m.duzen!=='dizi'&&p.tip!=='sayi'?' metin':'')+'" id="hk'+i+'"><input id="gk'+i+'" autocomplete="off" autocapitalize="off" spellcheck="false" '+(p.tip==='sayi'?'inputmode="decimal"':'')+' data-i="'+i+'"></div>';
   }).join('');
   document.getElementById('maddeKart').innerHTML=(m.yonerge?'<div class="yon">'+esc(m.yonerge)+'</div>':'')+
+    (m.gorsel?'<div style="text-align:center; margin-bottom:12px;"><img src="'+esc(m.gorsel)+'" alt="" style="max-width:100%; max-height:45vh; border-radius:8px;"></div>':'')+
     '<div class="'+(m.duzen==='dizi'?'dizi':'satir')+'">'+govde+'</div>'+
     '<div class="orta"><button class="btn" id="kontrolBtn" style="padding:12px 40px;" onclick="kontrol()">Kontrol et</button></div>';
   var girisler=document.querySelectorAll('#maddeKart input');
@@ -155,6 +136,7 @@ function kontrol(){
     .catch(function(e){ _cevaplandi=false; btn.disabled=false; alert('Gönderilemedi: '+e.message); });
 }
 hakYaz();
+sonraki();
 </script>
 </body>
 </html>
