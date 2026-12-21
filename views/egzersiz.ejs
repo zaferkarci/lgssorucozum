@@ -58,6 +58,7 @@
 var AD = <%- JSON.stringify(k.kullaniciAdi) %>;
 var HAK = <%- JSON.stringify(hak) %>;
 var ONIZLEME = <%- JSON.stringify(!!onizleme) %>;
+var _sayac = null, _sureSinir = 300; // v5.0.9.1
 var _madde = null, _bas = 0, _cevaplandi = false;
 
 function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
@@ -83,19 +84,29 @@ function sonraki(){
         document.getElementById('maddeKart').innerHTML='<div style="text-align:center; padding:18px;"><div style="font-size:40px;">🎉</div><b>'+(v.toplam?'Şimdilik bütün egzersizleri tam doğru yaptın!':'Şu an egzersiz yok.')+'</b><div class="kucuk" style="margin-top:6px;">Yeni egzersizler eklenince burada çıkacak.</div><div class="orta"><a class="btn" href="/panel/'+encodeURIComponent(AD)+'" style="text-decoration:none;">Panele dön</a></div></div>';
         return;
       }
-      maddeCiz(v.madde);
+      _sureSinir = v.sureSinir || 300;
+      maddeCiz(v.madde, v.gecen || 0);
     })
     .catch(function(e){ document.getElementById('maddeKart').innerHTML='<div class="bant b-kirmizi">Yüklenemedi: '+esc(e.message)+'</div>'; });
 }
-function maddeCiz(m){
-  _madde=m; _cevaplandi=false; _bas=Date.now();
+function sayacYaz(){
+  var el=document.getElementById('sayac'); if(!el) return;
+  var sn=Math.floor((Date.now()-_bas)/1000), kalan=Math.max(0,_sureSinir-sn);
+  el.textContent='⏱ '+('0'+Math.floor(sn/60)).slice(-2)+':'+('0'+(sn%60)).slice(-2);
+  el.style.color = kalan<=60 ? '#c62828' : '#666';
+  if(sn>=_sureSinir && !_cevaplandi){ clearInterval(_sayac); kontrol(true); }
+}
+function maddeCiz(m, gecen){
+  _madde=m; _cevaplandi=false; _bas=Date.now()-(gecen||0)*1000; // v5.0.9.1: sure sunucudaki baslangictan devam eder
+  clearInterval(_sayac);
   var ki=0;
   var govde=(m.parcalar||[]).map(function(p){
     if(!p.k) return m.duzen==='dizi' ? '<div class="h ver">'+esc(p.v)+'</div>' : '<span>'+esc(p.v)+'</span>';
     var i=ki++;
     return '<div class="h'+(m.duzen!=='dizi'&&p.tip!=='sayi'?' metin':'')+'" id="hk'+i+'"><input id="gk'+i+'" autocomplete="off" autocapitalize="off" spellcheck="false" '+(p.tip==='sayi'?'inputmode="decimal"':'')+' data-i="'+i+'"></div>';
   }).join('');
-  document.getElementById('maddeKart').innerHTML=(m.yonerge?'<div class="yon">'+esc(m.yonerge)+'</div>':'')+
+  document.getElementById('maddeKart').innerHTML='<div style="text-align:right; font-size:13px; font-weight:600; margin:-4px 0 4px;" id="sayac">⏱ 00:00</div>'+
+    (m.yonerge?'<div class="yon">'+esc(m.yonerge)+'</div>':'')+
     (m.gorsel?'<div style="text-align:center; margin-bottom:12px;"><img src="'+esc(m.gorsel)+'" alt="" style="max-width:100%; max-height:45vh; border-radius:8px;"></div>':'')+
     '<div class="'+(m.duzen==='dizi'?'dizi':'satir')+'">'+govde+'</div>'+
     '<div class="orta"><button class="btn" id="kontrolBtn" style="padding:12px 40px;" onclick="kontrol()">Kontrol et</button></div>';
@@ -104,17 +115,19 @@ function maddeCiz(m){
     inp.addEventListener('keydown',function(e){ if(e.key==='Enter'){ e.preventDefault(); if(i<girisler.length-1) girisler[i+1].focus(); else kontrol(); } });
   });
   if(girisler[0]) girisler[0].focus();
+  sayacYaz(); _sayac=setInterval(sayacYaz,1000);
 }
-function kontrol(){
+function kontrol(zamanAsimi){
   if(_cevaplandi) return;
+  zamanAsimi = zamanAsimi===true;
   var girisler=Array.prototype.slice.call(document.querySelectorAll('#maddeKart input'));
   var cevaplar=girisler.map(function(i){ return i.value.trim(); });
   var bos=cevaplar.filter(function(c){ return !c; }).length;
-  if(bos && !confirm(bos+' kutu boş. Yine de kontrol edeyim mi?')) return;
-  _cevaplandi=true;
+  if(!zamanAsimi && bos && !confirm(bos+' kutu boş. Yine de kontrol edeyim mi?')) return;
+  _cevaplandi=true; clearInterval(_sayac);
   var btn=document.getElementById('kontrolBtn'); btn.disabled=true;
   fetch('/egzersiz/'+encodeURIComponent(AD)+'/cevap',{ method:'POST', credentials:'same-origin', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({ id:_madde._id, cevaplar:cevaplar, sure:Math.round((Date.now()-_bas)/1000) }) })
+      body:JSON.stringify({ id:_madde._id, cevaplar:cevaplar, sure:Math.round((Date.now()-_bas)/1000), zamanAsimi:zamanAsimi }) })
     .then(function(r){ return r.json(); })
     .then(function(v){
       if(!v.ok){ if(v.hak){ hakYaz(v.hak); bitmeEkrani(); return; } throw new Error(v.hata||'bilinmeyen'); }
@@ -126,14 +139,17 @@ function kontrol(){
         else { h.classList.add('yanlis'); h.insertAdjacentHTML('beforeend','<small>'+esc(v.dogrular[i])+'</small>'); }
       });
       var yanlis=v.kutuDogru.filter(function(x){ return !x; }).length;
-      document.getElementById('sonucBant').innerHTML = v.tamDogru
+      if(v.zamanAsimi){ var sy=document.getElementById('sayac'); if(sy){ sy.textContent='⏱ '+('0'+Math.floor(_sureSinir/60)).slice(-2)+':'+('0'+(_sureSinir%60)).slice(-2); sy.style.color='#c62828'; } }
+      document.getElementById('sonucBant').innerHTML = v.zamanAsimi
+        ? '<div class="bant b-kirmizi">⏰ Süre doldu ('+Math.round(_sureSinir/60)+' dakika). Bu madde yanlış sayıldı. Doğru cevaplar kutuların altında; madde sonra tekrar gelecek.</div>'
+        : v.tamDogru
         ? '<div class="bant b-yesil">✅ Hepsi doğru!</div>'
         : '<div class="bant b-kirmizi">❌ '+yanlis+' kutu yanlış. Kırmızı kutunun altında doğru cevap yazıyor. Bu madde sonra tekrar gelecek.</div>';
       btn.outerHTML='<button class="btn" id="sonrakiBtn" style="padding:12px 40px;" onclick="sonraki()">'+(hakBitti()?'Bitir':'Sonraki ▶')+'</button>';
       document.getElementById('sonrakiBtn').focus();
       window.scrollTo(0,0);
     })
-    .catch(function(e){ _cevaplandi=false; btn.disabled=false; alert('Gönderilemedi: '+e.message); });
+    .catch(function(e){ _cevaplandi=false; btn.disabled=false; if(!zamanAsimi){ _sayac=setInterval(sayacYaz,1000); alert('Gönderilemedi: '+e.message); } });
 }
 hakYaz();
 sonraki();

@@ -47,6 +47,18 @@ function ayristirKaynak() {
     if (_ayristirKaynak === null) _ayristirKaynak = require('fs').readFileSync(require('path').join(__dirname, '..', 'services', 'egzersizAyristir.js'), 'utf8').replace(/<\/script/gi, '<\\/script');
     return _ayristirKaynak;
 }
+// v5.0.9.1: Sure — coktan secmeli sorulardaki gibi 5 dk (views/panel.ejs: 300 sn). Baslangic SUNUCUDA (session) tutulur:
+//   sayfa yenilense / kapatilip acilsa da sure sifirlanmaz. 5 dk dolunca madde YANLIS sayilir ve gunluk haktan duser
+//   (birakip giden ogrenci icin dezavantaj).
+const SURE_SINIR = 300;
+function baslangicAl(req, maddeId) {
+    const s = req.session;
+    if (!s) return Date.now();
+    const b = s.egzersizBaslangic;
+    if (b && b.id === maddeId && b.t) return b.t;
+    s.egzersizBaslangic = { id: maddeId, t: Date.now() };
+    return s.egzersizBaslangic.t;
+}
 const DERSLER = ['Matematik', 'Türkçe', 'Fen Bilimleri', 'T.C. İnkılâp Tarihi', 'İngilizce', 'Din Kültürü', 'Hayat Bilgisi', 'Sosyal Bilgiler'];
 function ustBilgi(b) {
     const k = parseInt(b.kademe, 10);
@@ -190,7 +202,9 @@ router.get('/egzersiz/:kullaniciAdi/sonraki', ogrenciKontrol, async (req, res) =
         if (!k) return res.status(404).json({ hata: 'Kullanıcı bulunamadı.' });
         const hak = await egzersizHak(k.kullaniciAdi);
         const s = await siradaki(k.kullaniciAdi);
-        res.json({ ok: true, hak, toplam: s.toplam, tamam: s.tamam, madde: s.madde ? ogrenciMadde(s.madde) : null });
+        let gecen = 0;
+        if (s.madde) gecen = Math.max(0, Math.floor((Date.now() - baslangicAl(req, String(s.madde._id))) / 1000));
+        res.json({ ok: true, hak, toplam: s.toplam, tamam: s.tamam, madde: s.madde ? ogrenciMadde(s.madde) : null, gecen, sureSinir: SURE_SINIR });
     } catch (e) { res.status(500).json({ hata: e.message }); }
 });
 
@@ -206,14 +220,20 @@ router.post('/egzersiz/:kullaniciAdi/cevap', ogrenciKontrol, async (req, res) =>
         let hak = await egzersizHak(k.kullaniciAdi);
         if (kaydet && hak.kalan <= 0) return res.status(403).json({ hata: 'Bugünlük egzersiz hakkın bitti.', hak });
         const cevaplar = (Array.isArray(req.body.cevaplar) ? req.body.cevaplar : []).map(c => String(c == null ? '' : c).slice(0, 60));
-        const d = ayristir.degerlendir(m, cevaplar);
-        const sure = Math.min(3600, Math.max(0, Math.round(Number(req.body.sure) || 0)));
+        let d = ayristir.degerlendir(m, cevaplar);
+        // v5.0.9.1: sure sunucudaki baslangictan (yoksa istemcinin bildirdigi); 5 dk dolduysa yanlis
+        const b = req.session && req.session.egzersizBaslangic;
+        let sure = (b && b.id === id && b.t) ? Math.round((Date.now() - b.t) / 1000) : Math.round(Number(req.body.sure) || 0);
+        sure = Math.max(0, sure);
+        const zamanAsimi = !!(req.body && req.body.zamanAsimi) || sure >= SURE_SINIR;
+        if (zamanAsimi) { sure = SURE_SINIR; d = { kutuDogru: d.kutuDogru.map(() => false), tamDogru: false }; }
         if (kaydet) {
-            await EgzersizKaydi.create({ kullaniciAdi: k.kullaniciAdi, egzersizId: m._id, konu: m.konu, verilen: cevaplar, kutuDogru: d.kutuDogru, tamDogru: d.tamDogru, sure });
+            await EgzersizKaydi.create({ kullaniciAdi: k.kullaniciAdi, egzersizId: m._id, konu: m.konu, verilen: cevaplar, kutuDogru: d.kutuDogru, tamDogru: d.tamDogru, sure, zamanAsimi });
             hak = await egzersizHak(k.kullaniciAdi);
         }
+        if (req.session && b && b.id === id) delete req.session.egzersizBaslangic;
         const dogrular = (m.parcalar || []).filter(p => p.k != null).map(p => String(p.k).split('|')[0].trim());
-        res.json({ ok: true, kutuDogru: d.kutuDogru, tamDogru: d.tamDogru, dogrular, hak, kaydedildi: kaydet });
+        res.json({ ok: true, kutuDogru: d.kutuDogru, tamDogru: d.tamDogru, dogrular, hak, kaydedildi: kaydet, zamanAsimi, sure });
     } catch (e) { console.error('[egzersiz cevap]', e.message); res.status(500).json({ hata: e.message }); }
 });
 

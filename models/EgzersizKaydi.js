@@ -9,7 +9,8 @@ const EgzersizKaydiSchema = new mongoose.Schema({
     verilen:      [String],   // her kutuya yazilan
     kutuDogru:    [Boolean],
     tamDogru:     { type: Boolean, default: false },
-    sure:         { type: Number, default: 0 }, // saniye
+    sure:         { type: Number, default: 0 }, // saniye (v5.0.9.1: sunucunun verdigi baslangictan olculur)
+    zamanAsimi:   { type: Boolean, default: false }, // v5.0.9.1: 5 dk doldu → yanlis sayildi
     tarih:        { type: Date, default: Date.now, index: true }
 });
 
