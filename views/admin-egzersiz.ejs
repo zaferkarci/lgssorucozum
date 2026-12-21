@@ -51,7 +51,7 @@
   </div>
 
   <div class="sekmeler">
-    <button class="sekme a" data-s="liste">Liste</button><button class="sekme" data-s="tek">Tek tek ekle</button><button class="sekme" data-s="toplu">Toplu ekle</button><button class="sekme" data-s="uret">Otomatik üret</button>
+    <button class="sekme a" data-s="liste">Liste</button><button class="sekme" data-s="tek">Tek tek ekle</button><button class="sekme" data-s="toplu">Toplu ekle</button><button class="sekme" data-s="uret">Otomatik üret</button><button class="sekme" data-s="rapor">📊 Zorluk Raporu</button>
   </div>
 
   <!-- ORTAK UST BILGI (ekleme sekmeleri) -->
@@ -103,6 +103,19 @@
     <div style="margin-top:12px;"><button class="btn yesil" id="topluKaydetBtn" onclick="topluKaydet()" disabled>💾 Kaydet</button></div>
   </div>
 
+  <!-- v5.0.9.2: ZORLUK RAPORU (yalniz egzersizler arasinda; coktan secmeli raporundan ayri) -->
+  <div class="kart panel" id="p_rapor" style="border-radius:0 12px 12px 12px;">
+    <div class="sat">
+      <label>Sınıf</label><select id="r_sinif"><option value="">Tümü</option></select>
+      <label>Konu</label><select id="r_konu"><option value="">Tümü</option></select>
+      <label>Sıra</label><select id="r_sira"><option value="zor">En zordan</option><option value="kolay">En kolaydan</option><option value="cozulme">En çok çözülen</option></select>
+      <span style="flex:1"></span>
+      <button class="btn gri" onclick="zorlukHesaplaSimdi()">🔄 Zorlukları şimdi hesapla</button>
+    </div>
+    <div class="kucuk" id="r_bilgi" style="margin-bottom:8px;"></div>
+    <table><thead><tr><th>Madde</th><th>Sınıf / Konu</th><th title="Admin'in verdiği başlangıç kademesi">Başl.</th><th title="Hesaplanan zorluk (1 kolay – 5 zor); öğrenciye bu sırayla gelir">Zorluk</th><th>Çözülme</th><th>Tam doğru</th><th>Süre doldu</th><th title="Doğru cevaplarda ortanca süre">Süre</th><th>En çok yanlış</th></tr></thead><tbody id="r_govde"><tr><td colspan="9" class="kucuk">Yükleniyor…</td></tr></tbody></table>
+  </div>
+
   <!-- URET -->
   <div class="kart panel" id="p_uret" style="border-radius:0 0 12px 12px;">
     <div style="font-weight:600; margin-bottom:8px;">Sayı dizisi üret</div>
@@ -148,8 +161,9 @@ function gorunum(madde){
 document.querySelectorAll('.sekme').forEach(function(b){ b.addEventListener('click',function(){ sekmeAc(b.getAttribute('data-s')); }); });
 function sekmeAc(s){
   document.querySelectorAll('.sekme').forEach(function(b){ b.classList.toggle('a', b.getAttribute('data-s')===s); });
-  ['liste','tek','toplu','uret'].forEach(function(x){ document.getElementById('p_'+x).classList.toggle('a', x===s); });
-  document.getElementById('ustKart').classList.toggle('a', s!=='liste');
+  ['liste','tek','toplu','uret','rapor'].forEach(function(x){ document.getElementById('p_'+x).classList.toggle('a', x===s); });
+  document.getElementById('ustKart').classList.toggle('a', s!=='liste' && s!=='rapor');
+  if(s==='rapor' && !_rapor) raporYukle();
 }
 
 // ── Ust bilgi ──
@@ -320,6 +334,57 @@ function uret(){
   var ta=document.getElementById('topluMetin');
   ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+satirlar.join('\n');
   sekmeAc('toplu'); topluOnizle();
+}
+
+// ── v5.0.9.2: Zorluk raporu ──
+var _rapor=null;
+function raporYukle(){
+  fetch('/admin/egzersiz/zorluk-raporu',{ credentials:'same-origin' }).then(function(r){ return r.json(); }).then(function(v){
+    if(!v.ok) throw new Error(v.hata||'bilinmeyen');
+    _rapor=v;
+    var sn={}; v.satirlar.forEach(function(m){ sn[m.sinif]=1; });
+    var rs=document.getElementById('r_sinif'), onceki=rs.value;
+    rs.innerHTML='<option value="">Tümü</option>'+Object.keys(sn).sort(function(a,b){ return a-b; }).map(function(n){ return '<option value="'+esc(n)+'">'+esc(n)+'. Sınıf</option>'; }).join('');
+    rs.value=onceki; raporKonuDoldur(); raporCiz();
+  }).catch(function(e){ document.getElementById('r_govde').innerHTML='<tr><td colspan="9" style="color:#c62828;">Yüklenemedi: '+esc(e.message)+'</td></tr>'; });
+}
+function raporKonuDoldur(){
+  var sn=document.getElementById('r_sinif').value, rk=document.getElementById('r_konu'), onceki=rk.value, k={};
+  (_rapor?_rapor.satirlar:[]).forEach(function(m){ if(!sn||m.sinif===sn) k[m.konu]=1; });
+  rk.innerHTML='<option value="">Tümü</option>'+Object.keys(k).sort().map(function(x){ return '<option value="'+esc(x)+'">'+esc(x)+'</option>'; }).join('');
+  if(k[onceki]) rk.value=onceki;
+}
+function zRenk(z){ return z>=4?'#c62828':z>=3?'#e65100':z>=2?'#f9a825':'#2e7d32'; }
+function raporCiz(){
+  if(!_rapor) return;
+  var sn=document.getElementById('r_sinif').value, kn=document.getElementById('r_konu').value, sira=document.getElementById('r_sira').value;
+  var ez=function(m){ return m.zorluk!=null?m.zorluk:m.baslangicKademe; };
+  var l=_rapor.satirlar.filter(function(m){ return (!sn||m.sinif===sn)&&(!kn||m.konu===kn); });
+  l.sort(function(a,b){ var na=(a.ist&&a.ist.n)||0, nb=(b.ist&&b.ist.n)||0; return sira==='cozulme' ? nb-na : (sira==='kolay' ? ez(a)-ez(b) : ez(b)-ez(a)) || nb-na; });
+  var e=_rapor.esik, gun=null;
+  _rapor.satirlar.forEach(function(m){ if(m.ist&&m.ist.guncelleme&&(!gun||m.ist.guncelleme>gun)) gun=m.ist.guncelleme; });
+  document.getElementById('r_bilgi').innerHTML='Zorluk yalnız <b>egzersiz maddeleri arasında</b> hesaplanır (çoktan seçmeli sorulardan bağımsız): %60 tam doğru oranı + %40 doğru cevap süresi. '+
+    'Süre kutu başına ve göreli: '+(e?'kademe eşikleri <b>'+e.join(' / ')+' sn</b> (havuzdaki '+_rapor.havuz+' doğru cevabın %20/40/60/80 dilimleri)':'havuzda henüz '+_rapor.havuz+' doğru cevap var, 20 olunca süre ölçülmeye başlar')+'. '+
+    '5 çözüme kadar başlangıç kademesine doğru çekilir. Her gece 05:10\'da güncellenir'+(gun?' — son hesap: '+new Date(gun).toLocaleString('tr-TR'):' — henüz hesaplanmadı')+'. '+l.length+' madde.';
+  document.getElementById('r_govde').innerHTML = l.length ? l.map(function(m){
+    var i=m.ist||{n:0,d:0,za:0}, z=ez(m), hes=m.zorluk!=null;
+    var ey=m.enYanlis;
+    return '<tr><td>'+gorunum(m)+' <button class="btn" style="padding:3px 9px; font-size:11px; background:#1a73e8;" onclick="egzersizOnizle(_rapor.satirlar.find(function(x){return x._id===\''+m._id+'\';}))">ÖNİZLE</button></td>'+
+      '<td>'+esc(m.sinif)+'. sınıf'+(m.durum==='taslak'?' <span class="rozet r-taslak">Taslak</span>':'')+'<br><span class="kucuk">'+esc(m.konu)+'</span></td>'+
+      '<td>'+m.baslangicKademe+'</td>'+
+      '<td><b style="color:'+zRenk(z)+'; font-size:15px;">'+(hes?z.toFixed(1):'—')+'</b>'+(hes&&i.n?'<div class="kucuk">D '+i.D+' · S '+(i.S!=null?i.S:'–')+'</div>':(hes?'':'<div class="kucuk">hesaplanmadı</div>'))+'</td>'+
+      '<td>'+(i.n||0)+'</td>'+
+      '<td>'+(i.n?'%'+Math.round(i.d*100/i.n):'—')+'</td>'+
+      '<td>'+(i.za?i.za:'—')+'</td>'+
+      '<td>'+(i.medyanKutuSure!=null?Math.round(i.medyanKutuSure*(i.kutu||1))+' sn<div class="kucuk">kutu başı '+i.medyanKutuSure+' sn</div>':'—')+'</td>'+
+      '<td>'+(ey?ey.kutu+'. kutu ('+ey.n+' kez)<div class="kucuk">doğrusu '+esc(ey.dogru)+(ey.cevap?', en sık: '+esc(ey.cevap)+' ('+ey.cevapN+')':'')+'</div>':'—')+'</td></tr>';
+  }).join('') : '<tr><td colspan="9" class="kucuk" style="padding:20px; text-align:center;">Madde yok.</td></tr>';
+}
+document.getElementById('r_sinif').addEventListener('change',function(){ raporKonuDoldur(); raporCiz(); });
+document.getElementById('r_konu').addEventListener('change',raporCiz);
+document.getElementById('r_sira').addEventListener('change',raporCiz);
+function zorlukHesaplaSimdi(){
+  gonder('/admin/egzersiz/zorluk-hesapla',{}).then(function(v){ bildir(v.guncellenen+' madde güncellendi'); _rapor=null; raporYukle(); }).catch(function(e){ alert(e.message); });
 }
 
 // v5.0.8.1: ogrencilere ac/kapat

@@ -444,6 +444,11 @@ async function gunlukHesapla() {
         console.log('  ✅ Ham puan ortalamaları güncellendi');
         await siralamaCacheHesapla();
         console.log('  ✅ Sıralama cache güncellendi');
+        // v5.0.9.2: egzersiz zorlugu — ayri hesap; hata verirse yukaridakileri etkilemez
+        try {
+            const ez = await require('./services/egzersizZorluk').egzersizZorlukHesapla();
+            console.log('  ✅ Egzersiz zorlukları güncellendi (' + ez.guncellenen + ' madde)');
+        } catch (e) { console.error('  ❌ Egzersiz zorluk hesabı:', e.message); }
         console.log('✅ Günlük hesaplama tamamlandı');
     } catch (err) {
         console.error('❌ Günlük hesaplama hatası:', err.message);

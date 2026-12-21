@@ -14,6 +14,9 @@ const EgzersizSchema = new mongoose.Schema({
     gorsel:   { type: String, default: '' },  // v5.0.8.2: istege bagli gorsel (PDF'ten kirpilip Cloudinary'ye yuklenen link)
     baslangicKademe: { type: Number, default: 1, min: 1, max: 5 }, // istatistik yokken zorluk kademesi
     durum:    { type: String, default: 'yayinda' },                 // 'yayinda' | 'taslak'
+    // v5.0.9.2: hesaplanan zorluk (services/egzersizZorluk.js, her gece) — yalniz egzersizler arasinda; null = henuz hesaplanmadi
+    zorluk:   { type: Number, default: null },
+    ist:      { type: mongoose.Schema.Types.Mixed, default: null }, // { n, d, za, D, S, medyanKutuSure, kutu, guncelleme }
     olusturma:{ type: Date, default: Date.now }
 });
 

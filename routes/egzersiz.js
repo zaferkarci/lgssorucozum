@@ -73,7 +73,8 @@ function gorselTemiz(v) { v = String(v == null ? '' : v).trim(); return /^https?
 function maddeJson(m) {
     return { _id: String(m._id), sinif: m.sinif, ders: m.ders, konu: m.konu, yonerge: m.yonerge, duzen: m.duzen, gorsel: m.gorsel || '',
              parcalar: (m.parcalar || []).map(p => (p.k != null ? { k: p.k } : { v: p.v })),
-             baslangicKademe: m.baslangicKademe || 1, durum: m.durum || 'yayinda', satir: ayristir.satiraCevir(m) };
+             baslangicKademe: m.baslangicKademe || 1, durum: m.durum || 'yayinda', satir: ayristir.satiraCevir(m),
+             zorluk: (typeof m.zorluk === 'number') ? m.zorluk : null, ist: m.ist || null };
 }
 
 // ─── ADMIN ───────────────────────────────────────────────────────────────────
@@ -105,6 +106,41 @@ router.post('/admin/egzersiz/kaydet', async (req, res) => {
         await Egzersiz.insertMany(docs);
         res.json({ ok: true, eklenen: docs.length });
     } catch (e) { console.error('[egzersiz kaydet]', e.message); res.status(500).json({ hata: e.message }); }
+});
+
+// v5.0.9.2: EGZERSIZ ZORLUK RAPORU (coktan secmeli zorluk raporundan ayri)
+router.get('/admin/egzersiz/zorluk-raporu', async (req, res) => {
+    if (!adminKontrol(req, res)) return;
+    try {
+        const { zorlukHesapla } = require('../services/egzersizZorluk');
+        const maddeler = await Egzersiz.find({}).lean();
+        const kayitlar = await EgzersizKaydi.find({}, 'egzersizId tamDogru sure zamanAsimi kutuDogru verilen').lean();
+        const canli = zorlukHesapla(maddeler, kayitlar); // yalniz esikler icin (kayitli zorluk gece / "simdi hesapla" ile yazilir)
+        // Kutu kutu yanlis: en cok yanlis yapilan kutu ve en sik yanlis cevap (suresi dolanlar haric)
+        const yanlis = {};
+        kayitlar.forEach(k => {
+            if (k.zamanAsimi || !Array.isArray(k.kutuDogru)) return;
+            const id = String(k.egzersizId); const y = yanlis[id] = yanlis[id] || {};
+            k.kutuDogru.forEach((dg, i) => { if (dg) return; const v = String((k.verilen || [])[i] || '').trim() || '(boş)'; y[i] = y[i] || { n: 0, cevap: {} }; y[i].n++; y[i].cevap[v] = (y[i].cevap[v] || 0) + 1; });
+        });
+        const satirlar = maddeler.map(m => {
+            const y = yanlis[String(m._id)] || {};
+            let enKutu = null;
+            Object.keys(y).forEach(i => { if (!enKutu || y[i].n > enKutu.n) enKutu = { i: +i, n: y[i].n, cevap: y[i].cevap }; });
+            let enCevap = null;
+            if (enKutu) Object.keys(enKutu.cevap).forEach(c => { if (!enCevap || enKutu.cevap[c] > enCevap.n) enCevap = { c, n: enKutu.cevap[c] }; });
+            const kutular = (m.parcalar || []).filter(p => p.k != null);
+            return Object.assign(maddeJson(m), {
+                enYanlis: enKutu ? { kutu: enKutu.i + 1, n: enKutu.n, dogru: String((kutular[enKutu.i] || {}).k || '').split('|')[0], cevap: enCevap && enCevap.c, cevapN: enCevap && enCevap.n } : null
+            });
+        });
+        res.json({ ok: true, satirlar, esik: canli.esik, havuz: canli.havuz });
+    } catch (e) { console.error('[egzersiz zorluk raporu]', e.message); res.status(500).json({ hata: e.message }); }
+});
+router.post('/admin/egzersiz/zorluk-hesapla', async (req, res) => {
+    if (!adminKontrol(req, res)) return;
+    try { const r = await require('../services/egzersizZorluk').egzersizZorlukHesapla(); res.json(Object.assign({ ok: true }, r)); }
+    catch (e) { res.status(500).json({ hata: e.message }); }
 });
 
 // v5.0.8.1: "Ogrencilere acik" anahtari
@@ -167,9 +203,11 @@ function ogrenciMadde(m) { // v5.0.8.2: sinif, konu ve kademe ogrenciye gonderil
 //   denenmeyenden baslayarak tekrar gelir.
 // v5.0.8.2: Ogrencinin sinifina ve konuya BAKILMAZ — butun siniflarin maddeleri tek sirada:
 //   1) zorluk (kademe) 2) sinif (1'den yukari) 3) eklenis sirasi. Ogrenci sinif/konu adini gormez.
+// v5.0.9.2: hesaplanan zorluk varsa o (services/egzersizZorluk.js, yalniz egzersizler arasinda), yoksa baslangic kademesi
+function etkinZorluk(m) { return (typeof m.zorluk === 'number') ? m.zorluk : (m.baslangicKademe || 1); }
 function sinifNo(s) { const n = parseInt(s, 10); return Number.isFinite(n) ? n : 99; }
 function siraKarsilastir(a, b) {
-    return ((a.baslangicKademe || 1) - (b.baslangicKademe || 1)) || (sinifNo(a.sinif) - sinifNo(b.sinif)) ||
+    return (etkinZorluk(a) - etkinZorluk(b)) || (sinifNo(a.sinif) - sinifNo(b.sinif)) ||
            (new Date(a.olusturma).getTime() - new Date(b.olusturma).getTime());
 }
 async function siradaki(kullaniciAdi) {
