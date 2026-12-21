@@ -102,6 +102,7 @@
 </div>
 
 <script><%- ayristirKaynak %></script>
+<script src="/js/egzersiz-onizle.js"></script><%# v5.0.9.0: ogrenci gorunumu onizlemesi %>
 <script>
 pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 var KONULAR = <%- JSON.stringify(konular).replace(/</g, '\\u003c') %>;
@@ -210,9 +211,14 @@ function kartCiz(i){
     '<div class="ep-sat" style="align-items:flex-start;"><label>Görsel</label><div id="gorseller_'+i+'" style="flex:1;"></div></div>'+
     '<div style="display:flex; gap:8px; justify-content:flex-end; align-items:center; flex-wrap:wrap; margin-top:6px;">'+
       '<span id="kartDurum_'+i+'" class="ep-kucuk"></span>'+
+      '<button onclick="maddeOnizle('+i+')" class="btn" style="background:#1a73e8; color:#fff; padding:7px 14px; font-size:13px;">👁 Önizle</button>'+
       '<button onclick="cikar('+i+')" class="btn" style="background:#eee; color:#666; padding:7px 14px; font-size:13px;">🚫 Bu maddeyi ekleme</button>'+
       '<button id="kartKaydet_'+i+'" onclick="tekKaydet('+i+')" class="btn btn-success" style="padding:7px 18px; font-size:13px;">💾 Bu maddeyi kaydet</button></div>';
   onizle(i); gorselSlotlariCiz(i);
+}
+function maddeOnizle(i){ // v5.0.9.0
+  var m=maddeler[i], r=A.satirAyristir(m.satir); if(!r||!r.ok){ alert('Madde '+(i+1)+': '+(r?r.hata:'boş')); return; }
+  egzersizOnizle({ yonerge:m.yonerge, duzen:r.duzen, parcalar:r.parcalar, gorsel:m.gorsel });
 }
 function alan(i,a,v){ maddeler[i][a]=v; otoKaydet(); }
 function satirGuncelle(i){
