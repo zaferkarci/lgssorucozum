@@ -258,6 +258,12 @@ router.get('/egzersiz/:kullaniciAdi/sonraki', ogrenciKontrol, async (req, res) =
     } catch (e) { res.status(500).json({ hata: e.message }); }
 });
 
+// v5.0.9.5: panel karti icin gunluk egzersiz hedefi (hak) — erisimi olmayana 403 (ogrenciKontrol)
+router.get('/egzersiz/:kullaniciAdi/hak', ogrenciKontrol, async (req, res) => {
+    try { res.json({ ok: true, hak: await egzersizHak(req.params.kullaniciAdi) }); }
+    catch (e) { res.status(500).json({ hata: e.message }); }
+});
+
 router.post('/egzersiz/:kullaniciAdi/cevap', ogrenciKontrol, async (req, res) => {
     try {
         const k = await Kullanici.findOne({ kullaniciAdi: req.params.kullaniciAdi }, 'kullaniciAdi sinif rol sonSinifAtlamaTarihi').lean();
