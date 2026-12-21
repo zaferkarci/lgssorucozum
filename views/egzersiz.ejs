@@ -48,6 +48,7 @@
 
   <%# v5.0.8.2: konu ekrani yok — ogrenci sinif/konu gormez, dogrudan siradaki madde gelir %>
   <div class="kucuk" style="margin-bottom:10px;">Puanını ve sıralamanı etkilemez. Her gün çözebileceğin egzersiz sayısı, şimdiye kadarki günlük ortalamana göre artar.</div>
+  <div id="bolumBilgi" class="kart" style="padding:10px 14px; display:none;"></div>
   <div id="cozEkrani">
     <div id="sonucBant"></div>
     <div class="kart" id="maddeKart"></div>
@@ -81,13 +82,24 @@ function sonraki(){
       hakYaz(v.hak);
       if(hakBitti()){ bitmeEkrani(); return; }
       if(!v.madde){
-        document.getElementById('maddeKart').innerHTML='<div style="text-align:center; padding:18px;"><div style="font-size:40px;">🎉</div><b>'+(v.toplam?'Şimdilik bütün egzersizleri tam doğru yaptın!':'Şu an egzersiz yok.')+'</b><div class="kucuk" style="margin-top:6px;">Yeni egzersizler eklenince burada çıkacak.</div><div class="orta"><a class="btn" href="/panel/'+encodeURIComponent(AD)+'" style="text-decoration:none;">Panele dön</a></div></div>';
+        bolumYaz(null);
+        document.getElementById('maddeKart').innerHTML='<div style="text-align:center; padding:18px;"><div style="font-size:40px;">🎉</div><b>'+(v.toplam?'Şimdilik bütün egzersizleri bitirdin!':'Şu an egzersiz yok.')+'</b><div class="kucuk" style="margin-top:6px;">Yeni egzersizler eklenince burada çıkacak.</div><div class="orta"><a class="btn" href="/panel/'+encodeURIComponent(AD)+'" style="text-decoration:none;">Panele dön</a></div></div>';
         return;
       }
       _sureSinir = v.sureSinir || 300;
+      bolumYaz(v.bolum);
       maddeCiz(v.madde, v.gecen || 0);
     })
     .catch(function(e){ document.getElementById('maddeKart').innerHTML='<div class="bant b-kirmizi">Yüklenemedi: '+esc(e.message)+'</div>'; });
+}
+// v5.0.9.3: bolum ilerlemesi (sinif/konu adi yok)
+function bolumYaz(b){
+  var el=document.getElementById('bolumBilgi'); if(!el) return;
+  if(!b){ el.innerHTML=''; el.style.display='none'; return; }
+  el.style.display='block';
+  var yuzde=b.son20>=b.sonN ? b.oran : Math.round(b.son20*100/b.sonN);
+  el.innerHTML='<div class="kucuk" style="display:flex; justify-content:space-between;"><span>Bu bölüm: '+(b.son20>=b.sonN?'son '+b.sonN+' cevapta <b>%'+b.oran+'</b> (geçmek için %'+b.gerekli+')':'<b>'+b.n+'/'+b.sonN+'</b> cevap · başarı %'+b.oran)+'</span></div>'+
+    '<div class="cubuk"><div style="width:'+Math.min(100,b.son20>=b.sonN?Math.round(b.oran*100/b.gerekli):yuzde)+'%"></div></div>';
 }
 function sayacYaz(){
   var el=document.getElementById('sayac'); if(!el) return;
@@ -143,7 +155,7 @@ function kontrol(zamanAsimi){
       document.getElementById('sonucBant').innerHTML = v.zamanAsimi
         ? '<div class="bant b-kirmizi">⏰ Süre doldu ('+Math.round(_sureSinir/60)+' dakika). Bu madde yanlış sayıldı. Doğru cevaplar kutuların altında; madde sonra tekrar gelecek.</div>'
         : v.tamDogru
-        ? '<div class="bant b-yesil">✅ Hepsi doğru!</div>'
+        ? '<div class="bant b-yesil">✅ Hepsi doğru!'+(v.altin?' <b>+1 altın 🪙</b>':'')+'</div>'
         : '<div class="bant b-kirmizi">❌ '+yanlis+' kutu yanlış. Kırmızı kutunun altında doğru cevap yazıyor. Bu madde sonra tekrar gelecek.</div>';
       btn.outerHTML='<button class="btn" id="sonrakiBtn" style="padding:12px 40px;" onclick="sonraki()">'+(hakBitti()?'Bitir':'Sonraki ▶')+'</button>';
       document.getElementById('sonrakiBtn').focus();

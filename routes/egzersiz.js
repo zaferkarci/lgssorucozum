@@ -12,6 +12,7 @@ const Kullanici = require('../models/Kullanici');
 const ayristir = require('../services/egzersizAyristir');
 const { egzersizHak } = require('../services/egzersizHak');
 const egzersizAyar = require('../services/egzersizAyar');
+const egzersizIlerleme = require('../services/egzersizIlerleme'); // v5.0.9.3: tam ogrenme sirasi
 
 // gorselliPdfYukle.js'teki ile ayni session-aware admin kontrolu
 function adminKontrol(req, res) {
@@ -143,6 +144,14 @@ router.post('/admin/egzersiz/zorluk-hesapla', async (req, res) => {
     catch (e) { res.status(500).json({ hata: e.message }); }
 });
 
+// v5.0.9.4: Egzersiz duyurusunu kalici kapat ("Bir daha gosterme") — oyun duyurusuyla ayni yontem
+router.post('/egzersiz-duyuru-goruldu', async (req, res) => {
+    const su = req.session && req.session.kullaniciAdi;
+    if (!su) return res.status(403).json({ ok: false });
+    try { await Kullanici.updateOne({ kullaniciAdi: su }, { $set: { egzersizDuyuruGoruldu: true } }); res.json({ ok: true }); }
+    catch (e) { res.status(500).json({ ok: false }); }
+});
+
 // v5.0.8.1: "Ogrencilere acik" anahtari
 router.post('/admin/egzersiz/ayar', async (req, res) => {
     if (!adminKontrol(req, res)) return;
@@ -236,19 +245,22 @@ router.get('/egzersiz/:kullaniciAdi', ogrenciKontrol, async (req, res) => {
 
 router.get('/egzersiz/:kullaniciAdi/sonraki', ogrenciKontrol, async (req, res) => {
     try {
-        const k = await Kullanici.findOne({ kullaniciAdi: req.params.kullaniciAdi }, 'kullaniciAdi sinif').lean();
+        const k = await Kullanici.findOne({ kullaniciAdi: req.params.kullaniciAdi }, 'kullaniciAdi sinif sonSinifAtlamaTarihi').lean();
         if (!k) return res.status(404).json({ hata: 'Kullanıcı bulunamadı.' });
         const hak = await egzersizHak(k.kullaniciAdi);
-        const s = await siradaki(k.kullaniciAdi);
+        // v5.0.9.3: 1. sinifin ilk konusundan; konu gecme son 20 cevapta %85 (services/egzersizIlerleme.js)
+        const s = await egzersizIlerleme.siradaki(k);
         let gecen = 0;
         if (s.madde) gecen = Math.max(0, Math.floor((Date.now() - baslangicAl(req, String(s.madde._id))) / 1000));
-        res.json({ ok: true, hak, toplam: s.toplam, tamam: s.tamam, madde: s.madde ? ogrenciMadde(s.madde) : null, gecen, sureSinir: SURE_SINIR });
+        // Ogrenciye sinif/konu adi gonderilmez; yalniz bolum ilerlemesi
+        const bolum = s.konu ? { n: s.konu.n, son20: s.konu.son20, oran: s.konu.oran, gerekli: s.konu.gerekli, sonN: egzersizIlerleme.SON_N } : null;
+        res.json({ ok: true, hak, toplam: s.toplamKonu || 0, madde: s.madde ? ogrenciMadde(s.madde) : null, gecen, sureSinir: SURE_SINIR, bolum });
     } catch (e) { res.status(500).json({ hata: e.message }); }
 });
 
 router.post('/egzersiz/:kullaniciAdi/cevap', ogrenciKontrol, async (req, res) => {
     try {
-        const k = await Kullanici.findOne({ kullaniciAdi: req.params.kullaniciAdi }, 'kullaniciAdi sinif rol').lean();
+        const k = await Kullanici.findOne({ kullaniciAdi: req.params.kullaniciAdi }, 'kullaniciAdi sinif rol sonSinifAtlamaTarihi').lean();
         if (!k) return res.status(404).json({ hata: 'Kullanıcı bulunamadı.' });
         const id = String((req.body && req.body.id) || '');
         if (!mongoose.Types.ObjectId.isValid(id)) return res.status(400).json({ hata: 'Madde yok.' });
@@ -265,13 +277,19 @@ router.post('/egzersiz/:kullaniciAdi/cevap', ogrenciKontrol, async (req, res) =>
         sure = Math.max(0, sure);
         const zamanAsimi = !!(req.body && req.body.zamanAsimi) || sure >= SURE_SINIR;
         if (zamanAsimi) { sure = SURE_SINIR; d = { kutuDogru: d.kutuDogru.map(() => false), tamDogru: false }; }
+        // v5.0.9.3: 1 altin — bu madde icin son sinif atlamadan beri ILK tam dogru (oyun bakiyesine eklenir, puana degil)
+        let altin = false;
+        if (kaydet && d.tamDogru) {
+            const onceki = await EgzersizKaydi.findOne({ kullaniciAdi: k.kullaniciAdi, egzersizId: m._id, tamDogru: true, tarih: { $gte: k.sonSinifAtlamaTarihi || new Date(0) } }, '_id').lean();
+            altin = !onceki;
+        }
         if (kaydet) {
-            await EgzersizKaydi.create({ kullaniciAdi: k.kullaniciAdi, egzersizId: m._id, konu: m.konu, verilen: cevaplar, kutuDogru: d.kutuDogru, tamDogru: d.tamDogru, sure, zamanAsimi });
+            await EgzersizKaydi.create({ kullaniciAdi: k.kullaniciAdi, egzersizId: m._id, konu: m.konu, verilen: cevaplar, kutuDogru: d.kutuDogru, tamDogru: d.tamDogru, sure, zamanAsimi, altin });
             hak = await egzersizHak(k.kullaniciAdi);
         }
         if (req.session && b && b.id === id) delete req.session.egzersizBaslangic;
         const dogrular = (m.parcalar || []).filter(p => p.k != null).map(p => String(p.k).split('|')[0].trim());
-        res.json({ ok: true, kutuDogru: d.kutuDogru, tamDogru: d.tamDogru, dogrular, hak, kaydedildi: kaydet, zamanAsimi, sure });
+        res.json({ ok: true, kutuDogru: d.kutuDogru, tamDogru: d.tamDogru, dogrular, hak, kaydedildi: kaydet, zamanAsimi, sure, altin });
     } catch (e) { console.error('[egzersiz cevap]', e.message); res.status(500).json({ hata: e.message }); }
 });
 

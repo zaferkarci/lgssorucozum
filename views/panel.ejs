@@ -4007,6 +4007,31 @@ function sfEsles() {
   document.getElementById("oyunDuyuruOyna").addEventListener("click", function(e){ e.preventDefault(); oyunDuyuruIsaretle(function(){ window.location.href="/oyun"; }); });
 </script>
 <% } %>
+<%# v5.0.9.4: Egzersiz duyurusu — oyun duyurusu gibi; "Bir daha gosterme" denmezse her giriste cikar.
+     Egzersizi gorebilenlere (demo her zaman, ogrenci "Ogrencilere acik" iken). Oyun duyurusuyla ayni anda cikmaz. %>
+<% var _egzDuyuru = (k.rol === 'demo' || (k.rol === 'ogrenci' && typeof egzersizOgrenciAcik !== 'undefined' && egzersizOgrenciAcik)) && !k.egzersizDuyuruGoruldu && !(typeof oyunDuyuruGoster !== 'undefined' && oyunDuyuruGoster); %>
+<% if (_egzDuyuru) { %>
+<div id="egzDuyuruModal" style="display:flex; position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:10000; align-items:center; justify-content:center; padding:20px;">
+  <div style="background:linear-gradient(160deg,#1b4d2b,#0d2a17); border:1px solid rgba(255,255,255,0.15); border-radius:18px; max-width:420px; width:100%; padding:26px; text-align:center; color:#e8f5e9; box-shadow:0 12px 40px rgba(0,0,0,0.5);">
+    <div style="font-size:46px; line-height:1; margin-bottom:8px;">🏋️</div>
+    <h2 style="margin:0 0 8px; font-size:22px;">Egzersiz açıldı!</h2>
+    <p style="color:#c8e6c9; font-size:14px; line-height:1.6; margin:0 0 10px;">Egzersizde her maddeyi doğru yaptığında <b style="color:#ffd54f;">1 altın 🪙</b> kazanırsın. Altınlarını Bilgi Gezegenleri'nde harcayabilirsin.</p>
+    <p style="color:#c8e6c9; font-size:14px; line-height:1.6; margin:0 0 18px;">Ne kadar çok egzersiz yaparsan <b style="color:#fff;">günlük egzersiz hakkın</b> o kadar artar.</p>
+    <a href="/egzersiz/<%= encodeURIComponent(k.kullaniciAdi) %>" id="egzDuyuruBasla" style="display:block; background:linear-gradient(135deg,#ffb300,#f57c00); color:#fff; text-decoration:none; font-weight:700; padding:12px; border-radius:24px; margin-bottom:12px;">🏋️ Egzersize Başla</a>
+    <label style="display:flex; align-items:center; justify-content:center; gap:7px; font-size:13px; color:#a5d6a7; cursor:pointer; margin-bottom:10px;"><input type="checkbox" id="egzDuyuruBirDaha"> Bir daha gösterme</label>
+    <button type="button" onclick="egzDuyuruKapat()" style="background:none; border:none; color:#a5d6a7; font-size:13px; cursor:pointer; text-decoration:underline;">Kapat</button>
+  </div>
+</div>
+<script>
+  function egzDuyuruIsaretle(cb){
+    if(document.getElementById("egzDuyuruBirDaha").checked){
+      fetch("/egzersiz-duyuru-goruldu",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},credentials:"same-origin"}).then(cb).catch(cb);
+    } else { cb(); }
+  }
+  function egzDuyuruKapat(){ egzDuyuruIsaretle(function(){ document.getElementById("egzDuyuruModal").style.display="none"; }); }
+  document.getElementById("egzDuyuruBasla").addEventListener("click", function(e){ e.preventDefault(); var h=this.href; egzDuyuruIsaretle(function(){ window.location.href=h; }); });
+</script>
+<% } %>
 <div id="gorselLightbox" onclick="gorselKapat()" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.9); z-index:99999; align-items:center; justify-content:center; cursor:zoom-out; padding:16px;">
   <img id="gorselLightboxImg" src="" alt="Büyütülmüş görsel" style="max-width:96vw; max-height:92vh; border-radius:8px; object-fit:contain;">
 </div>

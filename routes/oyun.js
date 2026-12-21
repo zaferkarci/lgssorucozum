@@ -213,8 +213,11 @@ async function oyuncuGetir(kullaniciAdi, sinif) {
 }
 async function altinBakiye(oyuncu) {
     if (oyuncu.kullaniciAdi === ADMIN_OYUNCU) return ADMIN_TEST_ALTIN - (oyuncu.harcananAltin || 0);
-    const k = await Kullanici.findOne({ kullaniciAdi: oyuncu.kullaniciAdi }, 'puan').lean();
-    return Math.round((k && k.puan) || 0) - (oyuncu.harcananAltin || 0);
+    const k = await Kullanici.findOne({ kullaniciAdi: oyuncu.kullaniciAdi }, 'puan sonSinifAtlamaTarihi').lean();
+    // v5.0.9.3: + egzersiz altini (son sinif atlamadan beri her maddenin ilk tam dogrusu 1 altin; puana girmez)
+    let egzAltin = 0;
+    try { egzAltin = await require('../models/EgzersizKaydi').countDocuments({ kullaniciAdi: oyuncu.kullaniciAdi, altin: true, tarih: { $gte: (k && k.sonSinifAtlamaTarihi) || new Date(0) } }); } catch (e) { egzAltin = 0; }
+    return Math.round((k && k.puan) || 0) + egzAltin - (oyuncu.harcananAltin || 0);
 }
 
 // ---- GET /oyun : dunya secici ----

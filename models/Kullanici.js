@@ -17,6 +17,8 @@ const KullaniciSchema = new mongoose.Schema({
     // v4.11.0: Oyun giris duyurusu acilir penceresini "bir daha gosterme" ile kapatan
     //   kullanicilarda bir daha gosterilmez.
     oyunDuyuruGoruldu: { type: Boolean, default: false },
+    // v5.0.9.4: Egzersiz duyurusu ("her dogruda 1 altin, cok egzersiz → gunluk hak artar") "bir daha gosterme" ile kapatildi mi
+    egzersizDuyuruGoruldu: { type: Boolean, default: false },
     sube: { type: String, default: '' },
     // v4.16.49: Üyelik tipi — şimdilik yalnızca GÖSTERİM amaçlı; hiçbir davranışı
     //   (soru limiti, sıralama, erişim) etkilemez. 'standart' | 'premium'
