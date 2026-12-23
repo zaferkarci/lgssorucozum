@@ -19,7 +19,8 @@
   #cropModal { display:none; position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:2000; }
   #cropModalIc { background:#fff; border-radius:12px; max-width:95vw; max-height:92vh; width:900px; margin:3vh auto; padding:18px; overflow:auto; }
   .crop-sayfa { position:relative; display:inline-block; margin:0 auto 14px; max-width:100%; }
-  .crop-sayfa canvas { display:block; max-width:100%; height:auto; cursor:crosshair; }
+  /* v5.0.10.0: iki renkli (kirmizi, beyaz kenarli) arti imleci — sistem imleci beyaz sayfada beyaz/siyah gorunuyordu */
+  .crop-sayfa canvas { display:block; max-width:100%; height:auto; cursor:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='32' height='32'><path d='M16 1v12M16 19v12M1 16h12M19 16h12' stroke='white' stroke-width='5'/><path d='M16 1v12M16 19v12M1 16h12M19 16h12' stroke='%23d50000' stroke-width='2'/><circle cx='16' cy='16' r='2' fill='%23d50000' stroke='white' stroke-width='1'/></svg>") 16 16, crosshair; }
   .crop-kutu { position:absolute; border:2px solid #1a73e8; background:rgba(26,115,232,.15); pointer-events:auto; cursor:move; }
   .crop-tutamac { position:absolute; width:14px; height:14px; background:#1a73e8; border:2px solid #fff; border-radius:50%; box-sizing:border-box; }
   .crop-tutamac.tl{ left:-8px; top:-8px; cursor:nwse-resize; }
@@ -125,13 +126,14 @@
 <!-- KIRPMA MODALI -->
 <div id="cropModal">
   <div id="cropModalIc">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+    <%# v5.0.10.0: baslik (Kapat) ustte, "Kes ve Yukle" altta sabit — sayfalar kayarken hep gorunur %>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin:-18px -18px 10px; padding:12px 18px; position:sticky; top:-18px; background:#fff; z-index:5; border-bottom:1px solid #eee;">
       <b id="cropBaslik">Görseli kırp</b>
       <button onclick="cropKapat()" class="btn" style="background:#888; color:#fff; padding:6px 12px;">✕ Kapat</button>
     </div>
     <p style="color:#666; font-size:13px; margin-top:0;">İlgili sayfada şeklin üstüne <b>fareyle dikdörtgen çiz</b>. Sonra köşelerden <b>boyutlandır</b>, ortadan <b>sürükleyip taşı</b>; istediğin gibi olunca "Kes ve Yükle"ye bas.</p>
     <div id="cropSayfalar" style="text-align:center;"></div>
-    <div style="text-align:center; margin-top:12px;">
+    <div style="text-align:center; margin:12px -18px -18px; padding:12px 18px; position:sticky; bottom:-18px; background:#fff; z-index:5; border-top:1px solid #eee;">
       <button id="cropKesBtn" onclick="cropKesVeYukle()" class="btn btn-success" style="padding:10px 26px;" disabled>✂️ Kes ve Yükle</button>
       <span id="cropDurum" style="margin-left:10px; color:#666; font-size:13px;"></span>
     </div>
@@ -537,7 +539,17 @@ function kirpAc(i,alan){
   document.getElementById('cropModal').style.display='block';
   var kap=document.getElementById('cropSayfalar'); kap.innerHTML='Sayfalar çiziliyor…';
 
-  var parcalar=[];
+  // v5.0.10.0: sayfalar PDF basina BIR KEZ cizilir ve saklanir; pencere kaldigin yerden (son kaydirma) acilir
+  var ic=document.getElementById('cropModalIc');
+  document.querySelectorAll('.crop-kutu').forEach(function(el){ el.remove(); });
+  if(_sayfaOnbellek.doc===_pdfDoc && _sayfaOnbellek.wraplar.length){
+    kap.innerHTML='';
+    _sayfaOnbellek.wraplar.forEach(function(w){ kap.appendChild(w); });
+    ic.scrollTop=_sayfaOnbellek.kaydirma||0;
+    return;
+  }
+  _sayfaOnbellek={ doc:_pdfDoc, wraplar:[], kaydirma:0 };
+  ic.scrollTop=0;
   var n=_pdfDoc.numPages;
   var sira=Promise.resolve();
   kap.innerHTML='';
@@ -545,6 +557,7 @@ function kirpAc(i,alan){
     sira=sira.then(function(){ return sayfaCiz(pageNo,kap); });
   })(p); }
 }
+var _sayfaOnbellek={ doc:null, wraplar:[], kaydirma:0 };
 
 function sayfaCiz(pageNo,kap){
   return _pdfDoc.getPage(pageNo).then(function(page){
@@ -552,10 +565,13 @@ function sayfaCiz(pageNo,kap){
     var wrap=document.createElement('div'); wrap.className='crop-sayfa';
     var canvas=document.createElement('canvas');
     canvas.width=vp.width; canvas.height=vp.height;
-    wrap.appendChild(canvas); kap.appendChild(wrap);
+    wrap.appendChild(canvas);
+    if(_sayfaOnbellek.doc===_pdfDoc) _sayfaOnbellek.wraplar.push(wrap); // v5.0.10.0
+    (document.getElementById('cropSayfalar')||kap).appendChild(wrap);
     // canvas'a basınca yeni kutu çizimi başlat
     canvas.addEventListener('mousedown',function(e){
       var p=_wrapNokta(wrap,e);
+      _sayfaOnbellek.kaydirma=document.getElementById('cropModalIc').scrollTop; // v5.0.10.0: sonraki kirpma buradan acilir
       _aktifKutu={ wrap:wrap, canvas:canvas, pageIdx:pageNo-1, el:_kutuOlustur(wrap,p.x,p.y,0,0) };
       _jest={ tip:'ciz', sabitX:p.x, sabitY:p.y };
       _cizim=null; document.getElementById('cropKesBtn').disabled=true;
@@ -875,26 +891,61 @@ function bitti(){
 }
 
 // Yarida kalan PDF listesi (Adim 1'in ustunde)
+// v5.0.9.6: her PDF'in bekleyen sorularinin sinif / ders / unite / konusu; sinif-ders suzgeci ve siralama
+var _bekleyenListe=[];
 function bekleyenListele(){
   var kutu=document.getElementById('bekleyenKutu');
   fetch('/admin/bekleyen-pdf',{ credentials:'same-origin' })
     .then(function(r){ return r.json(); })
     .then(function(v){
-      var l=(v&&v.ok&&v.liste)||[];
-      if(!l.length){ kutu.style.display='none'; kutu.innerHTML=''; return; }
+      _bekleyenListe=(v&&v.ok&&v.liste)||[];
+      if(!_bekleyenListe.length){ kutu.style.display='none'; kutu.innerHTML=''; return; }
       kutu.style.display='block';
-      kutu.innerHTML='<b style="color:#8d6e00;">⏳ Yarıda kalan PDF\'ler</b>'+
+      var sn={}, dr={};
+      _bekleyenListe.forEach(function(b){ (b.siniflar||[]).forEach(function(x){ sn[x]=1; }); (b.dersler||[]).forEach(function(x){ dr[x]=1; }); });
+      var secenek=function(o,bas){ return '<option value="">'+bas+'</option>'+Object.keys(o).sort(function(a,b){ return (parseInt(a)||0)-(parseInt(b)||0)||a.localeCompare(b,'tr'); }).map(function(x){ return '<option value="'+escHtml(x)+'">'+escHtml(x)+(bas==='Tüm sınıflar'?'. sınıf':'')+'</option>'; }).join(''); };
+      kutu.innerHTML='<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;"><b style="color:#8d6e00;">⏳ Yarıda kalan PDF\'ler ('+_bekleyenListe.length+')</b>'+
+        (_bekleyenListe.length>1?'<span style="display:flex; gap:6px; flex-wrap:wrap;">'+
+          '<select id="bkSinif" onchange="bekleyenCiz()" style="padding:4px 8px; font-size:12px;">'+secenek(sn,'Tüm sınıflar')+'</select>'+
+          '<select id="bkDers" onchange="bekleyenCiz()" style="padding:4px 8px; font-size:12px;">'+secenek(dr,'Tüm dersler')+'</select>'+
+          '<select id="bkSira" onchange="bekleyenCiz()" style="padding:4px 8px; font-size:12px;"><option value="yeni">Son işlem</option><option value="eski">En eski</option><option value="sinifK">Sınıf (küçükten)</option><option value="sinifB">Sınıf (büyükten)</option><option value="konu">Ünite / konu (A-Z)</option><option value="kalan">En çok soru kalan</option></select>'+
+        '</span>':'')+'</div>'+
         '<div style="font-size:12px; color:#8d6e00; margin:2px 0 8px;">Kaldığın yerden devam et. Bütün soruları kaydedilen ya da çıkarılan PDF sunucudan kendiliğinden silinir.</div>'+
+        '<div id="bkSatirlar"></div>';
+      bekleyenCiz();
+    })
+    .catch(function(){ kutu.style.display='none'; });
+}
+function bekleyenCiz(){
+  var fs=(document.getElementById('bkSinif')||{}).value||'', fd=(document.getElementById('bkDers')||{}).value||'', sira=(document.getElementById('bkSira')||{}).value||'yeni';
+  var sinifNo=function(b){ return parseInt((b.siniflar||[])[0])||99; };
+  var ilkKonu=function(b){ var k=(b.konular||[])[0]||{}; return (k.unite||'')+' '+(k.konu||''); };
+  var zaman=function(b){ return new Date(b.guncelleme||b.olusturma).getTime(); };
+  var l=_bekleyenListe.filter(function(b){ return (!fs||(b.siniflar||[]).indexOf(fs)>=0) && (!fd||(b.dersler||[]).indexOf(fd)>=0); });
+  l.sort(function(a,b){
+    if(sira==='eski') return zaman(a)-zaman(b);
+    if(sira==='sinifK') return sinifNo(a)-sinifNo(b)||zaman(b)-zaman(a);
+    if(sira==='sinifB') return sinifNo(b)-sinifNo(a)||zaman(b)-zaman(a);
+    if(sira==='konu') return ilkKonu(a).localeCompare(ilkKonu(b),'tr')||zaman(b)-zaman(a);
+    if(sira==='kalan') return b.kalan-a.kalan||zaman(b)-zaman(a);
+    return zaman(b)-zaman(a);
+  });
+  document.getElementById('bkSatirlar').innerHTML = !l.length ? '<div style="font-size:12px; color:#888; padding:6px 0;">Bu süzgece uyan PDF yok.</div>' :
         l.map(function(b){
-          return '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:6px 0; border-top:1px solid #ffecb3;">'+
+          var sinifDers=((b.siniflar||[]).length?(b.siniflar.map(function(x){ return escHtml(x)+'. sınıf'; }).join(', ')):'Sınıf yok')+((b.dersler||[]).length?' · '+b.dersler.map(escHtml).join(', '):'');
+          var konular=(b.konular||[]).map(function(k){
+            var ad=(k.unite||k.konu) ? escHtml(k.unite||'—')+(k.konu?' › '+escHtml(k.konu):'') : '<i>ünite/konu seçilmemiş</i>';
+            return '<span style="display:inline-block; background:#fff; border:1px solid #ffe082; border-radius:10px; padding:2px 8px; margin:3px 4px 0 0; font-size:12px; color:#5d4037;">'+ad+' <b>('+k.n+')</b></span>';
+          }).join('');
+          return '<div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:8px 0; border-top:1px solid #ffecb3;">'+
             '<span style="flex:1; min-width:200px;">📄 <b>'+escHtml(b.ad)+'</b> <span style="color:#888; font-size:12px;">'+new Date(b.guncelleme||b.olusturma).toLocaleString('tr-TR')+'</span><br>'+
-            '<span style="font-size:12px; color:#555;">'+b.kaydedilen+'/'+b.toplam+' soru kaydedildi'+(b.cikarilan?', '+b.cikarilan+' eklenmeyecek':'')+' · <b>'+b.kalan+' kaldı</b></span></span>'+
+            '<span style="font-size:13px; color:#1a2236; font-weight:600;">'+sinifDers+'</span><br>'+
+            '<span style="font-size:12px; color:#555;">'+b.kaydedilen+'/'+b.toplam+' soru kaydedildi'+(b.cikarilan?', '+b.cikarilan+' eklenmeyecek':'')+' · <b>'+b.kalan+' kaldı</b></span>'+
+            (konular?'<br>'+konular:'')+'</span>'+
             '<button onclick="devamEt(\''+b.id+'\')" class="btn btn-success" style="padding:6px 14px; font-size:13px;">▶ Devam et</button>'+
             '<button onclick="bekleyenSil(\''+b.id+'\','+b.kalan+')" class="btn" style="background:#eee; color:#c62828; padding:6px 12px; font-size:13px;">🗑 Sil</button>'+
           '</div>';
         }).join('');
-    })
-    .catch(function(){ kutu.style.display='none'; });
 }
 
 function devamEt(id){

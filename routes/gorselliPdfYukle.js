@@ -116,9 +116,19 @@ function soruKaydi(s) {
 function ozet(k) {
     const l = k.sorular || [];
     const say = d => l.filter(s => s && s._durum === d).length;
+    const bekleyen = l.filter(s => !s || ['bekliyor', 'kaydediliyor'].includes(s._durum || 'bekliyor'));
+    // v5.0.9.6: bekleyen sorularin sinif / ders / unite / konu ozeti (soruda yoksa ust formdaki deger)
+    const u = k.ust || {};
+    const enCok = (alan) => { const c = {}; bekleyen.forEach(s => { const v = String((s && s[alan]) || u[alan] || '').trim(); if (v) c[v] = (c[v] || 0) + 1; });
+        return Object.keys(c).sort((a, b) => c[b] - c[a]); };
+    const kg = {};
+    bekleyen.forEach(s => { const un = String((s && s.unite) || u.unite || '').trim(), ko = String((s && s.konu) || u.konu || '').trim();
+        const a = un + '||' + ko; kg[a] = kg[a] || { unite: un, konu: ko, n: 0 }; kg[a].n++; });
     return { id: String(k._id), ad: k.ad, boyut: k.boyut, olusturma: k.olusturma, guncelleme: k.guncelleme,
              toplam: l.length, kaydedilen: say('kaydedildi'), cikarilan: say('cikarildi'),
-             kalan: l.filter(s => !s || ['bekliyor', 'kaydediliyor'].includes(s._durum || 'bekliyor')).length };
+             kalan: bekleyen.length,
+             siniflar: enCok('sinif'), dersler: enCok('ders'),
+             konular: Object.values(kg).sort((a, b) => b.n - a.n) };
 }
 // Bekleyen soru kalmadiysa PDF'i ve kaydi sil. Doner: true = silindi (tamamlandi)
 async function bittiyseSil(id) {
@@ -134,7 +144,7 @@ async function bittiyseSil(id) {
 router.get('/admin/bekleyen-pdf', async (req, res) => {
     if (!adminKontrol(req, res)) return;
     try {
-        const l = await BekleyenPdf.find({ tur: { $ne: 'egzersiz' } }, 'ad boyut olusturma guncelleme sorular._durum').sort({ guncelleme: -1 }).lean(); // v5.0.8.3: egzersiz PDF'leri kendi sayfasinda
+        const l = await BekleyenPdf.find({ tur: { $ne: 'egzersiz' } }, 'ad boyut olusturma guncelleme ust sorular._durum sorular.sinif sorular.ders sorular.unite sorular.konu').sort({ guncelleme: -1 }).lean(); // v5.0.8.3: egzersiz PDF'leri kendi sayfasinda
         res.json({ ok: true, liste: l.map(ozet) });
     } catch (e) { res.status(500).json({ hata: e.message }); }
 });
