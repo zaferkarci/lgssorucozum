@@ -79,14 +79,16 @@ function adminMathRender(el) {
       ciftBackslashNormalize(el);
     }
   } catch(e) {}
+  // v5.0.10.1: siraya konan, onceki takili cizimlerden etkilenmeyen cizim (views/admin.ejs mjGuvenliCiz)
+  var ciz = function(){ if (typeof mjGuvenliCiz === 'function') mjGuvenliCiz(el); else MathJax.typesetPromise([el]).catch(function(err){ console.warn('MathJax render hatası:', err); }); };
   if (window.MathJaxReady && window.MathJax && MathJax.typesetPromise) {
-    MathJax.typesetPromise([el]).catch(function(err){ console.warn('MathJax render hatası:', err); });
+    ciz();
   } else if (window.MathJax && MathJax.typesetPromise) {
-    setTimeout(function(){ MathJax.typesetPromise([el]).catch(function(){}); }, 700);
+    setTimeout(ciz, 700);
   } else {
     setTimeout(function(){
       if (window.MathJax && MathJax.typesetPromise) {
-        MathJax.typesetPromise([el]).catch(function(){});
+        ciz();
       } else {
         console.warn('MathJax CDN yüklenmedi, formüller ham görünüyor.');
       }

@@ -32,6 +32,7 @@ MathJax = {
       // Eski sorulardaki "\\le" gibi yanlış kaçışlamaları "\le" yapar.
       // v5.0.4.1: Yedek gorunum devreye girdiyse once ozgun $...$ metnine geri don; MathJax hepsini dogru cizsin.
       try { if (typeof yedekGeriAl === 'function') yedekGeriAl(document.body); } catch(e) {}
+      try { if (typeof formulKoru === 'function') formulKoru(document.body); } catch(e) {} // v5.0.10.1
       try {
         if (typeof ciftBackslashNormalize === 'function') {
           ciftBackslashNormalize(document.body);
@@ -66,14 +67,58 @@ function ciftBackslashNormalize(el) {
   });
 }
 
+// v5.0.10.1: FORMULLERI TARAYICI CEVIRISINDEN KORU — Chrome/Google Ceviri sayfayi cevirirken metni parcalara boluyor;
+//   "$\widehat{AOB}$" bolununce MathJax da yedek gorunum de formulu bulamiyor, ogrenci "widehat" kodunu goruyordu.
+//   Her $...$ / $$...$$ parcasi span.mj-koru[translate=no].notranslate icine alinir; sorunun geri kalani cevrilebilir.
+function formulKoru(el) {
+  if (!el || !document.createTreeWalker) return;
+  var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
+  var nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  nodes.forEach(function(node) {
+    var t = node.textContent;
+    if (t.indexOf('$') === -1 || !/\$[^$]+\$/.test(t)) return;
+    var parent = node.parentNode;
+    if (!parent || parent.tagName === 'SCRIPT' || parent.tagName === 'STYLE' || parent.tagName === 'TEXTAREA') return;
+    if (parent.closest && parent.closest('.mj-koru, mjx-container, .notranslate, [contenteditable="true"]')) return;
+    var frag = document.createDocumentFragment();
+    t.split(/(\$\$[^$]+\$\$|\$[^$]+\$)/).forEach(function(p) {
+      if (!p) return;
+      if (/^\$\$?[^$]+\$\$?$/.test(p)) {
+        var s = document.createElement('span');
+        s.className = 'mj-koru notranslate'; s.setAttribute('translate', 'no');
+        s.appendChild(document.createTextNode(p));
+        frag.appendChild(s);
+      } else frag.appendChild(document.createTextNode(p));
+    });
+    parent.replaceChild(frag, node);
+  });
+}
+
+// v5.0.10.1: GUVENLI MATHJAX CIZIMI — "IndexSizeError: splitText ... offset larger than the Text node's length" hatasi:
+//   MathJax'in kendi listesinde yarim kalan (metni sonradan degismis) formuller kaliyor ve SONRAKI her cizim ayni hatayla
+//   dusuyordu (onizlemede $\\widehat{AOB}$ ham kaliyordu). Cozum (MathJax belgelerindeki yontem):
+//   1) cizimler MathJax.startup.promise ile SIRAYA konur (ust uste binmez); 2) her cizimden once typesetClear()
+//   eski listeyi temizler (cizilmis formuller sayfada kalir); 3) hata olursa liste temizlenip bir kez daha denenir.
+function mjGuvenliCiz(el, yedek) {
+  if (!el || !(window.MathJax && MathJax.typesetPromise && MathJax.startup)) return Promise.resolve(false);
+  function ciz() { try { if (MathJax.typesetClear) MathJax.typesetClear(); } catch (e) {} return MathJax.typesetPromise([el]); }
+  MathJax.startup.promise = (MathJax.startup.promise || Promise.resolve())
+    .then(ciz)
+    .catch(function (e) { console.warn('MathJax (tekrar deneniyor):', e && e.message); return ciz(); })
+    .then(function () { return true; })
+    .catch(function (e) { console.warn('MathJax cizemedi:', e && e.message); try { MathJax.typesetClear(); } catch (x) {} if (typeof yedek === 'function') { try { yedek(el); } catch (x) {} } return false; });
+  return MathJax.startup.promise;
+}
 function mathRenderSonra(el) {
   if (!el) return;
+  try { formulKoru(el); } catch (e) {} // v5.0.10.1
   if (window.MathJaxReady) yedekGeriAl(el);
   ciftBackslashNormalize(el);
   if (window.MathJaxReady && window.MathJax && MathJax.typesetPromise) {
-    MathJax.typesetPromise([el]).catch(function(){});
+    mjGuvenliCiz(el, mathRenderCSS); // v5.0.10.1: iki denemede de olmazsa yedek gorunum (ham kod kalmasin)
   } else if (window.MathJax && MathJax.typesetPromise) {
-    setTimeout(function(){ MathJax.typesetPromise([el]).catch(function(){}); }, 500);
+    setTimeout(function(){ mjGuvenliCiz(el, mathRenderCSS); }, 500);
   } else {
     mathRenderCSS(el);
   }
@@ -84,6 +129,7 @@ function mathRenderSonra(el) {
 //   span.mj-yedek[data-tex] icinde saklanir ve MathJax yuklenince yedekGeriAl() ile geri konup dogru cizilir.
 function mathRenderCSS(el) {
   if (!el) return;
+  try { formulKoru(el); } catch (e) {} // v5.0.10.1
   ciftBackslashNormalize(el);
   var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null);
   var nodes = [];
@@ -193,6 +239,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // v4.1.32: Sayfa yüklendiğinde tüm body'deki çift backslash'ları normalize et.
   // MathJax otomatik typeset bu temizlikten sonra çalışır.
   try { ciftBackslashNormalize(document.body); } catch(e) {}
+  try { formulKoru(document.body); } catch(e) {} // v5.0.10.1: ceviri baslamadan formulleri koru
   setTimeout(function() {
     if (!window.MathJaxReady) {
       console.log('MathJax CDN yüklenmedi, CSS fallback devreye giriyor');

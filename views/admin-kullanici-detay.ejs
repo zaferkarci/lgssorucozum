@@ -90,13 +90,28 @@ function ciftBackslashNormalize(el) {
   });
 }
 
+// v5.0.10.1: GUVENLI MATHJAX CIZIMI — "IndexSizeError: splitText ... offset larger than the Text node's length" hatasi:
+//   MathJax'in kendi listesinde yarim kalan (metni sonradan degismis) formuller kaliyor ve SONRAKI her cizim ayni hatayla
+//   dusuyordu (onizlemede $\\widehat{AOB}$ ham kaliyordu). Cozum (MathJax belgelerindeki yontem):
+//   1) cizimler MathJax.startup.promise ile SIRAYA konur (ust uste binmez); 2) her cizimden once typesetClear()
+//   eski listeyi temizler (cizilmis formuller sayfada kalir); 3) hata olursa liste temizlenip bir kez daha denenir.
+function mjGuvenliCiz(el, yedek) {
+  if (!el || !(window.MathJax && MathJax.typesetPromise && MathJax.startup)) return Promise.resolve(false);
+  function ciz() { try { if (MathJax.typesetClear) MathJax.typesetClear(); } catch (e) {} return MathJax.typesetPromise([el]); }
+  MathJax.startup.promise = (MathJax.startup.promise || Promise.resolve())
+    .then(ciz)
+    .catch(function (e) { console.warn('MathJax (tekrar deneniyor):', e && e.message); return ciz(); })
+    .then(function () { return true; })
+    .catch(function (e) { console.warn('MathJax cizemedi:', e && e.message); try { MathJax.typesetClear(); } catch (x) {} if (typeof yedek === 'function') { try { yedek(el); } catch (x) {} } return false; });
+  return MathJax.startup.promise;
+}
 function mathRenderSonra(el) {
   if (!el) return;
   ciftBackslashNormalize(el);
   if (window.MathJaxReady && window.MathJax && MathJax.typesetPromise) {
-    MathJax.typesetPromise([el]).catch(function(){});
+    mjGuvenliCiz(el); // v5.0.10.1
   } else if (window.MathJax && MathJax.typesetPromise) {
-    setTimeout(function(){ MathJax.typesetPromise([el]).catch(function(){}); }, 500);
+    setTimeout(function(){ mjGuvenliCiz(el); }, 500);
   } else {
     mathRenderCSS(el);
   }
