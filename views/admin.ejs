@@ -38,6 +38,7 @@ MathJax = {
   }
 };
 </script>
+<script src="/js/latex-duzelt.js?v=5.0.12"></script><%# v5.0.12.0 %>
 <script src="/vendor/mathjax/tex-chtml.js?v=3.2.2" async></script><%# v5.0.4.1: MathJax kendi sunucumuzdan (dis CDN yok) %>
 <script>
 // v4.1.33: Bazı eski sorularda metin "\\le" gibi çift backslash ile kaydedilmiş.
@@ -50,9 +51,10 @@ function ciftBackslashNormalize(el) {
   while (walker.nextNode()) nodes.push(walker.currentNode);
   nodes.forEach(function(node) {
     var t = node.textContent;
-    if (t.indexOf('\\\\') === -1) return;
-    if (!t.match(/\$[^$]*\\\\[^$]*\$/)) return;
-    var yeni = t.replace(/\$([^$]+)\$/g, function(tam, ic) {
+    if (t.indexOf('$') === -1) return;
+    // v5.0.12.0: ortak temizleyici (public/js/latex-duzelt.js): \\frac, \\\frac ve gorunmez kontrol karakterleri
+    //   ([FF]rac gibi) her kombinasyonda tek \frac'a doner. Dosya yuklenmediyse eski davranis.
+    var yeni = (window.latexDuzelt && latexDuzelt.metin) ? latexDuzelt.metin(t) : t.replace(/\$([^$]+)\$/g, function(tam, ic) {
       return '$' + ic.replace(/\\\\/g, '\\') + '$';
     });
     if (yeni !== t) node.textContent = yeni;

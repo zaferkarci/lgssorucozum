@@ -697,7 +697,15 @@ app.set('views', path.join(__dirname, 'views'));
 const PORT = process.env.PORT || 10000;
 const dbURI = process.env.MONGO_URI;
 
-mongoose.connect(dbURI).then(() => console.log("✅ MongoDB Bağlandı")).catch(err => console.error("❌ Hata:", err.message));
+mongoose.connect(dbURI).then(() => {
+    console.log("✅ MongoDB Bağlandı");
+    // v5.0.12.0: bozuk LaTeX (\\frac, gorunmez [FF]rac) her acilista arka planda kendiliginden onarilir; idempotent, yalniz sayi loglar
+    setTimeout(function () {
+        require('./services/latexOnarim').tumSorulariOnar()
+            .then(function (r) { console.log('[latex-onarim] taranan: %d | onarilan: %d', r.taranan, r.onarilan); })
+            .catch(function (e) { console.error('[latex-onarim] hata:', e && e.message); });
+    }, 15000);
+}).catch(err => console.error("❌ Hata:", err.message));
 
 // Session middleware
 const session = require('express-session');

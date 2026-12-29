@@ -1815,48 +1815,9 @@ router.post('/soru-no-onar', async (req, res) => {    if (!adminKontrol(req, res
 router.post('/soru-latex-onar', async (req, res) => {
     if (!adminKontrol(req, res)) return;
     try {
-        const sorular = await Soru.find({});
-        const onarKomut = function(metin) {
-            if (!metin || typeof metin !== 'string') return { metin: metin, degisti: false };
-            let yeni = metin;
-            // $ ... $ blokları içinde kayıp backslash'ları geri ekle
-            // \frac yutulmuş: rac{...}{...}  →  \frac{...}{...}
-            yeni = yeni.replace(/\$([^$]*)\$/g, function(blok, ic) {
-                let d = ic
-                    .replace(/\\rac\{/g, '\\frac{')
-                    .replace(/\\qrt\{/g, '\\sqrt{')
-                    .replace(/\\qrt\[/g, '\\sqrt[')
-                    .replace(/\\inom\{/g, '\\binom{')
-                    .replace(/\\oxed\{/g, '\\boxed{')
-                    .replace(/\\orall\b/g, '\\forall')
-                    .replace(/(^|[^a-zA-Z\\])rac\{/g, '$1\\frac{')
-                    .replace(/(^|[^a-zA-Z\\])qrt\{/g, '$1\\sqrt{')
-                    .replace(/(^|[^a-zA-Z\\])qrt\[/g, '$1\\sqrt[')
-                    .replace(/(^|[^a-zA-Z\\])inom\{/g, '$1\\binom{')
-                    .replace(/(^|[^a-zA-Z\\])oxed\{/g, '$1\\boxed{')
-                    .replace(/(^|[^a-zA-Z\\])eta\b/g, '$1\\beta')
-                    .replace(/(^|[^a-zA-Z\\])orall\b/g, '$1\\forall');
-                return '$' + d + '$';
-            });
-            return { metin: yeni, degisti: yeni !== metin };
-        };
-        let degisen = 0, taranan = 0;
-        for (const s of sorular) {
-            taranan++;
-            let degistiBu = false;
-            ['soruMetni','soruOnculu1','soruOnculu2','soruOnculu3'].forEach(function(alan) {
-                const r = onarKomut(s[alan]);
-                if (r.degisti) { s[alan] = r.metin; degistiBu = true; }
-            });
-            if (Array.isArray(s.secenekler)) {
-                s.secenekler.forEach(function(sik) {
-                    const r = onarKomut(sik.metin);
-                    if (r.degisti) { sik.metin = r.metin; degistiBu = true; }
-                });
-                if (degistiBu) s.markModified('secenekler');
-            }
-            if (degistiBu) { await s.save(); degisen++; }
-        }
+        // v5.0.12.0: ortak onarim (services/latexOnarim.js). Artik ters bolu EKLEMEZ, fazlalari ve gorunmez karakterleri temizler.
+        const _lo = await require('../services/latexOnarim').tumSorulariOnar();
+        const taranan = _lo.taranan, degisen = _lo.onarilan;
         console.log('[soru-latex-onar] taranan: %d | onarılan: %d', taranan, degisen);
         res.send('<script>alert("' + degisen + ' soruda LaTeX onarıldı (toplam ' + taranan + ' tarandı)."); window.location.href="/admin?mod=soruListesi";</script>');
     } catch (err) {
