@@ -1,13 +1,14 @@
+// v5.0.12.2: oncul yazi boyutu soru metniyle ayni (17px)
 // v4.3.56: soruOnizle ve adminMathRender mod bloğundan ÇIKARILDI.
 // Artık zorluk raporu, soru listesi, başka tüm admin sayfalarında çalışır.
 function _soruOnizleHtml(s){
       var harfler = ['A','B','C','D'];
       var html = '';
-      if (s.soruOnculu1) html += '<div style="background:transparent; padding:10px; border-radius:6px; margin-bottom:8px; font-size:14px; white-space:pre-wrap;">' + s.soruOnculu1 + '</div>';
+      if (s.soruOnculu1) html += '<div style="background:transparent; padding:10px; border-radius:6px; margin-bottom:8px; font-size:17px; white-space:pre-wrap;">' + s.soruOnculu1 + '</div>';
       if (s.soruOnculu1Resmi) html += '<div style="text-align:center; margin-bottom:8px;"><img src="' + s.soruOnculu1Resmi + '" onclick="event.stopPropagation();gorselBuyut(this.src)" style="max-width:100%; max-height:65vh; border-radius:8px; cursor:zoom-in;"></div>';
-      if (s.soruOnculu2) html += '<div style="background:transparent; padding:10px; border-radius:6px; margin-bottom:8px; font-size:14px; white-space:pre-wrap;">' + s.soruOnculu2 + '</div>';
+      if (s.soruOnculu2) html += '<div style="background:transparent; padding:10px; border-radius:6px; margin-bottom:8px; font-size:17px; white-space:pre-wrap;">' + s.soruOnculu2 + '</div>';
       if (s.soruOnculu2Resmi) html += '<div style="text-align:center; margin-bottom:8px;"><img src="' + s.soruOnculu2Resmi + '" onclick="event.stopPropagation();gorselBuyut(this.src)" style="max-width:100%; max-height:65vh; border-radius:8px; cursor:zoom-in;"></div>';
-      if (s.soruOnculu3) html += '<div style="background:transparent; padding:10px; border-radius:6px; margin-bottom:8px; font-size:14px; white-space:pre-wrap;">' + s.soruOnculu3 + '</div>';
+      if (s.soruOnculu3) html += '<div style="background:transparent; padding:10px; border-radius:6px; margin-bottom:8px; font-size:17px; white-space:pre-wrap;">' + s.soruOnculu3 + '</div>';
       if (s.soruOnculu3Resmi) html += '<div style="text-align:center; margin-bottom:10px;"><img src="' + s.soruOnculu3Resmi + '" onclick="event.stopPropagation();gorselBuyut(this.src)" style="max-width:100%; max-height:65vh; border-radius:8px; cursor:zoom-in;"></div>';
       html += '<h3 style="font-size:17px; margin:12px 0; white-space:pre-wrap;">' + (window.soruTipMetin ? soruTipMetin(s) : s.soruMetni) + '</h3>';
       // v5.0.0.0: bosluk doldurma / eslestirme — siklar yerine cevap anahtari (public/js/soru-tip-goster.js)

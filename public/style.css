@@ -464,7 +464,7 @@ body { font-family: sans-serif; background: #f0f2f5; }
   border-left: 3px solid #1a73e8;
   border-radius: 0 8px 8px 0;
   padding: 12px 16px;
-  font-size: 13px; line-height: 1.6; color: #555;
+  font-size: 17px; line-height: 1.6; color: #202124; /* v5.0.12.2: soru metniyle ayni boyut */
   margin-bottom: 16px;
   white-space: pre-wrap;
 }
@@ -719,7 +719,7 @@ body { font-family: sans-serif; background: #f0f2f5; }
   .ep { padding: 3px 9px; font-size: 10px; }
   .soru-govde-yeni { padding: 14px 14px; overflow-y: visible; }
   .soru-metni-yeni { font-size: 16px; margin-bottom: 16px; }
-  .soru-oncul-yeni { font-size: 13px; padding: 10px 12px; }
+  .soru-oncul-yeni { font-size: 16px; padding: 10px 12px; } /* v5.0.12.2 */
   .secenek-btn-yeni {
     padding: 12px 12px;
     font-size: 15px;
@@ -757,6 +757,7 @@ body { font-family: sans-serif; background: #f0f2f5; }
   .ptopbar-logo { font-size: 13px; }
   .ptopbar-kullanici { font-size: 10px; }
   .soru-metni-yeni { font-size: 15px; }
+  .soru-oncul-yeni { font-size: 15px; } /* v5.0.12.2 */
 }
 
 /* ============================================================
