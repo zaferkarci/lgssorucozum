@@ -702,7 +702,7 @@ mongoose.connect(dbURI).then(() => {
     // v5.0.12.0: bozuk LaTeX (\\frac, gorunmez [FF]rac) her acilista arka planda kendiliginden onarilir; idempotent, yalniz sayi loglar
     setTimeout(function () {
         require('./services/latexOnarim').tumSorulariOnar()
-            .then(function (r) { console.log('[latex-onarim] taranan: %d | onarilan: %d', r.taranan, r.onarilan); })
+            .then(function (r) { console.log('[latex-onarim] taranan: %d | onarilan: %d | soruNo: %s', r.taranan, r.onarilan, r.liste.map(function (x) { return x.soruNo; }).join(', ') || '-'); })
             .catch(function (e) { console.error('[latex-onarim] hata:', e && e.message); });
     }, 15000);
 }).catch(err => console.error("❌ Hata:", err.message));
@@ -717,6 +717,23 @@ app.use(session({
     store: MongoStore.create({ mongoUrl: dbURI, collectionName: 'sessions' }),
     cookie: { maxAge: 1000 * 60 * 60 * 24 * 7 } // 7 gün
 }));
+
+// v5.0.13.0: ACIK OTURUMLA GELEN DE "BUGUN GIRDI" SAYILIR. Oturum 7 gun acik kaldigi icin sifre yazmadan gelen
+//   ogrenci "Bugunun Aktivitesi"nde giris yapmamis gorunuyordu. Oturumu acik kullanici gunun ilk isteginde sonGiris
+//   guncellenir; ayni gun icinde oturumdaki isaret sayesinde veritabanina tekrar yazilmaz (gunde en fazla 1 yazim).
+app.use(function (req, res, next) {
+    try {
+        if (req.session && req.session.kullaniciAdi) {
+            const gun = require('./services/aktivite').bugunBaslangic().getTime();
+            if (req.session.sonGirisGun !== gun) {
+                req.session.sonGirisGun = gun;
+                require('./models/Kullanici').updateOne({ kullaniciAdi: req.session.kullaniciAdi }, { $set: { sonGiris: new Date() } })
+                    .catch(function (e) { console.warn('[sonGiris] guncellenmedi:', e.message); });
+            }
+        }
+    } catch (e) { /* aktivite isareti hicbir sayfayi durdurmaz */ }
+    next();
+});
 
 // Kullanıcı oturum kontrolü middleware
 function oturumKontrol(req, res, next) {
