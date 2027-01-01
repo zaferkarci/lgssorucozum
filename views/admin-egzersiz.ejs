@@ -188,7 +188,7 @@
   </div>
 
   <div class="sekmeler">
-    <button class="sekme a" data-s="liste">Liste</button><button class="sekme" data-s="tek">Tek tek ekle</button><button class="sekme" data-s="toplu">Toplu ekle</button><button class="sekme" data-s="uret">Otomatik üret</button><button class="sekme" data-s="rapor">📊 Zorluk Raporu</button><button class="sekme" data-s="dagilim">📊 Egzersiz Dağılımı</button><a href="/admin/egzersiz/tekrar-eden" style="display:inline-block; padding:9px 16px; border-radius:8px 8px 0 0; background:#e3e6ea; font-weight:600; font-size:14px; color:#444; text-decoration:none;">🔍 Tekrar Eden Egzersizler</a><%# v5.0.13.4 %>
+    <button class="sekme a" data-s="liste">Liste</button><button class="sekme" data-s="tek">Tek tek ekle</button><button class="sekme" data-s="toplu">Toplu ekle</button><button class="sekme" data-s="uret">Otomatik üret</button><button class="sekme" data-s="konular">📚 Konular</button><button class="sekme" data-s="rapor">📊 Zorluk Raporu</button><button class="sekme" data-s="dagilim">📊 Egzersiz Dağılımı</button><a href="/admin/egzersiz/tekrar-eden" style="display:inline-block; padding:9px 16px; border-radius:8px 8px 0 0; background:#e3e6ea; font-weight:600; font-size:14px; color:#444; text-decoration:none;">🔍 Tekrar Eden Egzersizler</a><%# v5.0.13.4 %>
   </div>
 
   <!-- ORTAK UST BILGI (ekleme sekmeleri) -->
@@ -232,6 +232,18 @@
         <div class="soru-liste-kolon" id="listeGovde"></div>
       </div>
     </div>
+  </div>
+
+  <%# v5.0.13.5: KONULAR — konu ekle, adini degistir, bos konuyu sil %>
+  <div class="kart panel" id="p_konular" style="border-radius:0 12px 12px 12px;">
+    <div style="font-weight:600; margin-bottom:10px;">Yeni konu ekle</div>
+    <div class="sat">
+      <label>Sınıf</label><select id="k_sinif"></select>
+      <label>Konu</label><input id="k_konu" maxlength="120" style="flex:1; min-width:220px; max-width:420px;" placeholder="ör. Eldeli toplama">
+      <button class="btn yesil" id="k_ekleBtn" onclick="konuEkle()">➕ Ekle</button>
+    </div>
+    <div style="font-weight:600; margin:18px 0 8px;">Konular <select id="k_fil" onchange="konuTabloCiz()" style="margin-left:8px; font-weight:400;"><option value="">Tüm sınıflar</option></select></div>
+    <table><thead><tr><th>Sınıf</th><th>Konu</th><th style="text-align:right;">Toplam</th><th style="text-align:right;">Yayında</th><th></th></tr></thead><tbody id="k_govde"></tbody></table>
   </div>
 
   <%# v5.0.13.3: Egzersiz Dagilimi ayri sekme (Sorular > Soru Dagilimi gibi) %>
@@ -326,8 +338,8 @@ function gorunum(madde){
 document.querySelectorAll('.sekme').forEach(function(b){ b.addEventListener('click',function(){ sekmeAc(b.getAttribute('data-s')); }); });
 function sekmeAc(s){
   document.querySelectorAll('.sekme').forEach(function(b){ b.classList.toggle('a', b.getAttribute('data-s')===s); });
-  ['liste','tek','toplu','uret','rapor','dagilim'].forEach(function(x){ document.getElementById('p_'+x).classList.toggle('a', x===s); });
-  document.getElementById('ustKart').classList.toggle('a', s!=='liste' && s!=='rapor' && s!=='dagilim');
+  ['liste','tek','toplu','uret','rapor','dagilim','konular'].forEach(function(x){ document.getElementById('p_'+x).classList.toggle('a', x===s); });
+  document.getElementById('ustKart').classList.toggle('a', s!=='liste' && s!=='rapor' && s!=='dagilim' && s!=='konular');
   if(s==='rapor' && !_rapor) raporYukle();
 }
 
@@ -341,7 +353,8 @@ function sekmeAc(s){
   var d=document.getElementById('u_ders'); DERSLER.forEach(function(x){ d.insertAdjacentHTML('beforeend','<option>'+esc(x)+'</option>'); });
 })();
 // v5.0.8.2: Konu listesi — secilen sinifta daha once kullanilan konular + "Yeni konu"
-var _ekKonular=[]; // bu oturumda eklenen (sayfa yenilenmeden) {sinif, konu}
+var KAYITLI_KONULAR = <%- JSON.stringify(kayitliKonular).replace(/</g, '\\u003c') %>; // v5.0.13.5: Konular sekmesinden eklenenler
+var _ekKonular=KAYITLI_KONULAR.slice(); // + bu oturumda eklenen (sayfa yenilenmeden) {sinif, konu}
 function konuSecDoldur(secili){
   var sn=document.getElementById('u_sinif').value, k={};
   MADDELER.forEach(function(m){ if(m.sinif===sn) k[m.konu]=1; });
@@ -534,6 +547,7 @@ function tekKaydet(){
 }
 var _yenile=false; // yeni eklendiyse Liste'ye donuste sayfa yenilenir
 document.querySelector('.sekme[data-s="liste"]').addEventListener('click',function(){ if(_yenile) location.reload(); });
+document.querySelector('.sekme[data-s="konular"]').addEventListener('click',function(){ if(_yenile) konuYenile(); }); // v5.0.13.5
 
 // ── Toplu ──
 function topluOnizle(){
@@ -643,6 +657,43 @@ document.getElementById('ogrAcik').addEventListener('change',function(e){
   }).catch(function(err){ e.target.checked=!acik; alert(err.message); });
 });
 dersFiltreDoldur(); konuFiltreDoldur(); listeCiz(); konuSecDoldur();
+// ── v5.0.13.5: Konular sekmesi ──
+var _konuTablo=[], _konuDuz=-1;
+(function(){
+  var g={};
+  MADDELER.forEach(function(m){ var a=m.sinif+'|'+m.konu, r=g[a]||(g[a]={ sinif:m.sinif, konu:m.konu, n:0, y:0 }); r.n++; if(m.durum!=='taslak') r.y++; });
+  KAYITLI_KONULAR.forEach(function(x){ var a=x.sinif+'|'+x.konu; if(!g[a]) g[a]={ sinif:x.sinif, konu:x.konu, n:0, y:0 }; });
+  _konuTablo=Object.keys(g).map(function(a){ return g[a]; }).sort(function(a,b){ return (a.sinif-b.sinif)||a.konu.localeCompare(b.konu,'tr'); });
+  for(var n=1;n<=12;n++) document.getElementById('k_sinif').insertAdjacentHTML('beforeend','<option value="'+n+'">'+n+'. Sınıf</option>');
+  _uniq(_konuTablo.map(function(r){ return r.sinif; })).forEach(function(s){ document.getElementById('k_fil').insertAdjacentHTML('beforeend','<option value="'+esc(s)+'">'+esc(s)+'. Sınıf</option>'); });
+  document.getElementById('k_konu').addEventListener('keydown',function(e){ if(e.key==='Enter') konuEkle(); });
+  konuTabloCiz();
+  if(location.hash==='#konular'){ history.replaceState(null,'',location.pathname); sekmeAc('konular'); }
+})();
+function konuTabloCiz(){
+  var f=document.getElementById('k_fil').value;
+  document.getElementById('k_govde').innerHTML=_konuTablo.map(function(r,i){
+    if(f && r.sinif!==f) return '';
+    var ad=i===_konuDuz ? '<input id="k_yeni" maxlength="120" style="width:100%; min-width:200px;" value="'+esc(r.konu)+'" onkeydown="if(event.key===\'Enter\')konuKaydet('+i+'); if(event.key===\'Escape\')konuDuzenle(-1);">' : esc(r.konu);
+    var btn=i===_konuDuz ? '<button class="btn yesil" style="padding:5px 12px;" onclick="konuKaydet('+i+')">Kaydet</button> <button class="btn acik" style="padding:5px 12px;" onclick="konuDuzenle(-1)">Vazgeç</button>'
+      : '<button class="btn acik" style="padding:5px 12px;" onclick="konuDuzenle('+i+')">Adını değiştir</button>'+(r.n?'':' <button class="btn kirmizi" style="padding:5px 12px;" onclick="konuSil('+i+')">Sil</button>');
+    return '<tr><td>'+esc(r.sinif)+'</td><td>'+ad+'</td><td style="text-align:right;">'+r.n+'</td><td style="text-align:right;">'+r.y+'</td><td style="white-space:nowrap; text-align:right;">'+btn+'</td></tr>';
+  }).join('')||'<tr><td colspan="5" class="kucuk">Henüz konu yok.</td></tr>';
+}
+function konuDuzenle(i){ _konuDuz=i; konuTabloCiz(); var x=document.getElementById('k_yeni'); if(x){ x.focus(); x.select(); } }
+function konuYenile(){ location.hash='konular'; location.reload(); }
+function konuEkle(){
+  var k=document.getElementById('k_konu').value.trim(); if(!k){ alert('Konu adını yaz.'); return; }
+  gonder('/admin/egzersiz/konu-ekle',{ sinif:document.getElementById('k_sinif').value, konu:k }).then(konuYenile).catch(function(e){ alert(e.message); });
+}
+function konuKaydet(i){
+  var r=_konuTablo[i], y=document.getElementById('k_yeni').value.replace(/\s+/g,' ').trim(); if(!y){ alert('Konu adı boş olamaz.'); return; }
+  if(y===r.konu){ konuDuzenle(-1); return; }
+  var h=_konuTablo.find(function(x){ return x!==r && x.sinif===r.sinif && x.konu.toLocaleLowerCase('tr')===y.toLocaleLowerCase('tr'); });
+  if(h && !confirm(r.sinif+'. sınıfta "'+h.konu+'" konusu zaten var. "'+r.konu+'" konusundaki '+r.n+' egzersiz oraya taşınsın ve iki konu birleşsin mi? Bu işlem geri alınamaz.')) return;
+  gonder('/admin/egzersiz/konu-guncelle',{ sinif:r.sinif, eski:r.konu, yeni:y, birlestir:!!h }).then(konuYenile).catch(function(e){ alert(e.message); });
+}
+function konuSil(i){ var r=_konuTablo[i]; if(!confirm('"'+r.konu+'" konusu silinecek. Emin misin?')) return; gonder('/admin/egzersiz/konu-sil',{ sinif:r.sinif, konu:r.konu }).then(konuYenile).catch(function(e){ alert(e.message); }); }
 </script>
 </body>
 </html>

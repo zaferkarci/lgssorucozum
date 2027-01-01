@@ -8,6 +8,7 @@ const router = express.Router();
 const mongoose = require('mongoose');
 const Egzersiz = require('../models/Egzersiz');
 const EgzersizKaydi = require('../models/EgzersizKaydi');
+const EgzersizKonu = require('../models/EgzersizKonu'); // v5.0.13.5
 const Kullanici = require('../models/Kullanici');
 const ayristir = require('../services/egzersizAyristir');
 const { egzersizHak } = require('../services/egzersizHak');
@@ -87,7 +88,8 @@ router.get('/admin/egzersiz', async (req, res) => {
         const sayim = await EgzersizKaydi.aggregate([{ $group: { _id: '$egzersizId', n: { $sum: 1 }, d: { $sum: { $cond: ['$tamDogru', 1, 0] } } } }]);
         const ist = {}; sayim.forEach(s => { ist[String(s._id)] = { n: s.n, d: s.d }; });
         const ogrencilereAcik = await egzersizAyar.ogrencilereAcikMi();
-        res.render('admin-egzersiz', { ogrencilereAcik, maddeler: maddeler.map(m => Object.assign(maddeJson(m), { ist: ist[String(m._id)] || { n: 0, d: 0 } })), dersler: DERSLER, ayristirKaynak: ayristirKaynak() });
+        const kayitliKonular = (await EgzersizKonu.find({}).lean()).map(x => ({ sinif: x.sinif, konu: x.konu })); // v5.0.13.5
+        res.render('admin-egzersiz', { kayitliKonular, ogrencilereAcik, maddeler: maddeler.map(m => Object.assign(maddeJson(m), { ist: ist[String(m._id)] || { n: 0, d: 0 } })), dersler: DERSLER, ayristirKaynak: ayristirKaynak() });
     } catch (e) { console.error('[admin egzersiz]', e.message); res.status(500).send('Hata: ' + e.message); }
 });
 
@@ -110,6 +112,59 @@ router.post('/admin/egzersiz/kaydet', async (req, res) => {
         await _en.sirayla(async function () { const nolar = await _en.bosEgzersizNo(docs.length); docs.forEach(function (d, i) { d.egzersizNo = nolar[i]; }); await Egzersiz.insertMany(docs); });
         res.json({ ok: true, eklenen: docs.length });
     } catch (e) { console.error('[egzersiz kaydet]', e.message); res.status(500).json({ hata: e.message }); }
+});
+
+// v5.0.13.5: KONULAR — onceden konu ekleme, konu adini degistirme (butun maddelerinde), bos konuyu silme.
+//   Madde eklerken elle yeni konu yazma akisi aynen durur. Ogrenci ilerlemesi madde bazli oldugu icin ad degisince etkilenmez.
+const konuTemiz = v => String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 120);
+const konuAnahtar = v => konuTemiz(v).toLocaleLowerCase('tr');
+// Ayni sinifta, buyuk/kucuk harf farki gozetmeden ayni adli konu (haric: kendisi)
+async function ayniKonu(sinif, konu, haric) {
+    const a = konuAnahtar(konu);
+    return ((await egzersizKonulari()).find(x => String(x.sinif) === sinif && x.konu !== haric && konuAnahtar(x.konu) === a) || {}).konu || '';
+}
+router.post('/admin/egzersiz/konu-ekle', async (req, res) => {
+    if (!adminKontrol(req, res)) return;
+    try {
+        const sinif = String((req.body && req.body.sinif) || '').trim(), konu = konuTemiz(req.body && req.body.konu);
+        if (!sinif || !konu) return res.status(400).json({ hata: 'Sınıf ve konu adı gerekli.' });
+        const var1 = await ayniKonu(sinif, konu);
+        if (var1) return res.status(400).json({ hata: sinif + '. sınıfta "' + var1 + '" konusu zaten var.' });
+        await EgzersizKonu.create({ sinif, konu });
+        res.json({ ok: true });
+    } catch (e) { console.error('[egzersiz konu-ekle]', e.message); res.status(500).json({ hata: e.message }); }
+});
+router.post('/admin/egzersiz/konu-guncelle', async (req, res) => {
+    if (!adminKontrol(req, res)) return;
+    try {
+        const b = req.body || {}, sinif = String(b.sinif || '').trim(), eski = String(b.eski || '');
+        let yeni = konuTemiz(b.yeni);
+        if (!sinif || !eski || !yeni) return res.status(400).json({ hata: 'Sınıf, eski ve yeni konu adı gerekli.' });
+        if (yeni === eski) return res.json({ ok: true, guncellenen: 0 });
+        const hedef = await ayniKonu(sinif, yeni, eski);
+        if (hedef && b.birlestir !== true) return res.status(409).json({ hata: sinif + '. sınıfta "' + hedef + '" konusu zaten var.' });
+        if (hedef) yeni = hedef; // birlestirmede var olan konunun yazimi kullanilir
+        const idler = (await Egzersiz.find({ sinif, konu: eski }, '_id').lean()).map(x => x._id);
+        if (idler.length) {
+            await Egzersiz.updateMany({ _id: { $in: idler } }, { $set: { konu: yeni } });
+            await EgzersizKaydi.updateMany({ egzersizId: { $in: idler } }, { $set: { konu: yeni } });
+        }
+        if (hedef) await EgzersizKonu.deleteMany({ sinif, konu: eski });
+        else await EgzersizKonu.updateMany({ sinif, konu: eski }, { $set: { konu: yeni } });
+        // Bekleyen PDF'lerde secili eski ad kalirsa sonraki kayitta eski konu yeniden olusurdu
+        await BekleyenPdf.updateMany({ tur: 'egzersiz', 'ust.sinif': sinif, 'ust.konu': eski }, { $set: { 'ust.konu': yeni } });
+        res.json({ ok: true, guncellenen: idler.length });
+    } catch (e) { console.error('[egzersiz konu-guncelle]', e.message); res.status(500).json({ hata: e.message }); }
+});
+router.post('/admin/egzersiz/konu-sil', async (req, res) => {
+    if (!adminKontrol(req, res)) return;
+    try {
+        const sinif = String((req.body && req.body.sinif) || '').trim(), konu = String((req.body && req.body.konu) || '');
+        const n = await Egzersiz.countDocuments({ sinif, konu });
+        if (n) return res.status(400).json({ hata: 'Bu konuda ' + n + ' egzersiz var, silinemez.' });
+        await EgzersizKonu.deleteMany({ sinif, konu });
+        res.json({ ok: true });
+    } catch (e) { console.error('[egzersiz konu-sil]', e.message); res.status(500).json({ hata: e.message }); }
 });
 
 // v5.0.13.4: TEKRAR EDEN EGZERSIZLER — Sorular > Tekrar Eden Sorular (/admin/duplicate-sorular) karsiligi
@@ -361,7 +416,9 @@ async function pdfBittiyseSil(id) {
 }
 async function egzersizKonulari() {
     const l = await Egzersiz.aggregate([{ $group: { _id: { sinif: '$sinif', konu: '$konu' } } }]);
-    return l.map(x => ({ sinif: x._id.sinif, konu: x._id.konu })).filter(x => x.konu);
+    const sonuc = l.map(x => ({ sinif: x._id.sinif, konu: x._id.konu })).filter(x => x.konu);
+    (await EgzersizKonu.find({}).lean()).forEach(x => { if (!sonuc.some(y => String(y.sinif) === x.sinif && y.konu === x.konu)) sonuc.push({ sinif: x.sinif, konu: x.konu }); }); // v5.0.13.5: onceden eklenen bos konular
+    return sonuc;
 }
 
 router.get('/admin/egzersiz-pdf', async (req, res) => {
