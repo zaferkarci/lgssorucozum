@@ -700,6 +700,12 @@ const dbURI = process.env.MONGO_URI;
 mongoose.connect(dbURI).then(() => {
     console.log("✅ MongoDB Bağlandı");
     // v5.0.12.0: bozuk LaTeX (\\frac, gorunmez [FF]rac) her acilista arka planda kendiliginden onarilir; idempotent, yalniz sayi loglar
+    // v5.0.13.2: numarasiz egzersizlere sira numarasi (ilk acilista mevcut maddeler eklenme sirasina gore numaralanir)
+    setTimeout(function () {
+        require('./services/egzersizNo').numaralariTamamla()
+            .then(function (n) { if (n) console.log('[egzersizNo] numaralanan: %d', n); })
+            .catch(function (e) { console.error('[egzersizNo] hata:', e && e.message); });
+    }, 10000);
     setTimeout(function () {
         require('./services/latexOnarim').tumSorulariOnar()
             .then(function (r) { console.log('[latex-onarim] taranan: %d | onarilan: %d | soruNo: %s', r.taranan, r.onarilan, r.liste.map(function (x) { return x.soruNo; }).join(', ') || '-'); })

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tekrar Eden Egzersizler — Admin</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+.dup-wrap { max-width: 1400px; margin: 0 auto; padding: 20px; }
+.dup-card { background:#fff; border:1px solid #e8edf2; border-radius:12px; padding:16px 20px; margin-bottom:16px; }
+.dup-baslik { font-size:19px; font-weight:600; color:#1a2236; margin:0 0 4px; }
+.dup-alt { font-size:13px; color:#5f6368; margin:0 0 8px; line-height:1.55; }
+.dup-filtre { display:flex; gap:8px; flex-wrap:wrap; align-items:end; margin-bottom:10px; }
+.dup-filtre label { display:flex; flex-direction:column; font-size:11px; color:#666; font-weight:600; text-transform:uppercase; letter-spacing:0.4px; }
+.dup-filtre select, .dup-filtre input { padding:6px 10px; border:1px solid #ddd; border-radius:6px; font-size:13px; margin-top:4px; }
+.dup-filtre button { background:#1a73e8; color:#fff; border:none; padding:8px 16px; border-radius:6px; font-size:13px; font-weight:600; cursor:pointer; }
+.dup-bilgi { background:#fff3e0; border:1px solid #ffcc80; border-radius:8px; padding:10px 14px; font-size:12px; color:#e65100; margin-bottom:14px; line-height:1.55; }
+.dup-cift { background:#fff; border:1px solid #e8edf2; border-radius:10px; padding:14px; margin-bottom:12px; }
+.dup-cift-baslik { display:flex; align-items:center; gap:10px; margin-bottom:10px; flex-wrap:wrap; }
+.dup-tip-rozet { display:inline-block; padding:3px 10px; border-radius:12px; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.3px; }
+.dup-tip-tam { background:#ffebee; color:#c62828; }
+.dup-tip-metin { background:#fff3e0; color:#e65100; }
+.dup-tip-secenekler { background:#e3f2fd; color:#1565c0; }
+.dup-tip-benzer { background:#f3e5f5; color:#6a1b9a; }
+.dup-sen-rozet { display:inline-block; padding:3px 10px; border-radius:12px; font-size:10px; font-weight:600; }
+.dup-sen-cakisma { background:#ffebee; color:#c62828; }
+.dup-sen-ayri_kullanicilar { background:#fff8e1; color:#f57f17; }
+.dup-sen-biri_bos { background:#e8f5e9; color:#2e7d32; }
+.dup-sen-ikisi_de_bos { background:#eceff1; color:#455a64; }
+.dup-soru-cifti { display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-top:8px; }
+.dup-soru-kutu { border:1px solid #e0e0e0; border-radius:8px; padding:10px 14px; background:#fafbff; }
+.dup-soru-kutu h4 { margin:0 0 6px; font-size:13px; font-weight:700; color:#1a73e8; }
+.dup-soru-kutu .meta { font-size:11px; color:#888; margin-bottom:6px; }
+.dup-soru-kutu .metin { font-size:13px; color:#202124; line-height:1.5; margin-bottom:8px; }
+.dup-soru-kutu .secenekler { font-size:11px; color:#555; }
+.dup-soru-kutu .sik { padding:2px 0; }
+.dup-istatistik { display:flex; gap:14px; flex-wrap:wrap; font-size:11px; margin-top:8px; padding-top:8px; border-top:1px dashed #e0e0e0; }
+.dup-istatistik div { color:#666; }
+.dup-istatistik b { color:#1a2236; }
+.dup-cakisma-uyari { background:#ffebee; color:#c62828; padding:6px 10px; border-radius:6px; font-size:11px; font-weight:600; margin-top:8px; }
+.dup-no-content { padding:40px 20px; text-align:center; color:#999; font-style:italic; }
+@media (max-width: 768px) {
+  .dup-soru-cifti { grid-template-columns:1fr; }
+}
+.eg-h { display:inline-block; min-width:30px; text-align:center; border:1px solid #333; border-radius:5px; padding:3px 7px; margin:2px; background:#f1f3f4; font-weight:600; font-size:14px; }
+.eg-k { display:inline-block; min-width:30px; text-align:center; border:1px dashed #333; border-radius:5px; padding:3px 7px; margin:2px; color:#1a73e8; font-size:14px; }
+.eg-sil { background:#fbeaea; color:#a32d2d; border:none; border-radius:6px; padding:5px 12px; font-size:11px; font-weight:600; cursor:pointer; float:right; }
+</style>
+</head>
+<body style="background:#f0f2f5; font-family:'Segoe UI', system-ui, -apple-system, sans-serif; margin:0;">
+<%# v5.0.13.4: admin-duplicate-sorular.ejs'in egzersiz karsiligi %>
+<div class="topbar-admin">
+  <a href="/admin/egzersiz">← Egzersizler</a>
+  <span class="topbar-admin-baslik" style="margin-left:8px;">🔍 Tekrar Eden Egzersizler</span>
+</div>
+
+<div class="dup-wrap">
+  <div class="dup-card">
+    <h2 class="dup-baslik">Tekrar Eden Egzersizler</h2>
+    <p class="dup-alt">Toplam <%= toplam %> egzersiz içinde tekrar edenler. Siz SİL'e basmadıkça hiçbir şey değişmez.</p>
+    <div class="dup-bilgi">
+      <b>Tipler:</b>
+      &nbsp;<span class="dup-tip-rozet dup-tip-tam">TAM</span> verilen ve cevaplar aynı &nbsp;|&nbsp;
+      <span class="dup-tip-rozet dup-tip-metin">CEVAP FARKLI</span> verilen aynı, cevaplar farklı — biri hatalı olabilir &nbsp;|&nbsp;
+      <span class="dup-tip-rozet dup-tip-benzer">BENZER</span> sözlü maddelerde %<%= Math.round(benzerlikEsigi*100) %>+ benzerlik
+      <br><br>
+      <b>Hangisini silmeli?</b> Öğrencilerin çözdüğünü bırakın, çözülmemiş olanı silin. Çözüleni silerseniz kalan kopya o öğrencilere yeniden gelir.
+    </div>
+    <form method="GET" action="/admin/egzersiz/tekrar-eden" class="dup-filtre">
+      <label>Ders
+        <select name="ders">
+          <option value="">Tüm Dersler</option>
+          <% tumDersler.forEach(function(d) { %><option value="<%= d %>" <%= filDers===d?'selected':'' %>><%= d %></option><% }); %>
+        </select>
+      </label>
+      <label>Benzerlik Eşiği
+        <input type="number" name="esik" step="0.05" min="0.5" max="1" value="<%= benzerlikEsigi %>">
+      </label>
+      <button type="submit">Filtrele</button>
+    </form>
+  </div>
+
+  <div class="dup-card">
+    <h3 style="margin:0 0 14px; font-size:15px; color:#1a2236;"><%= ciftler.length %> tekrar eden çift bulundu</h3>
+    <% if (ciftler.length === 0) { %><div class="dup-no-content">🎉 Tekrar eden egzersiz bulunamadı.</div><% } %>
+    <% ciftler.forEach(function(c) { %>
+      <div class="dup-cift">
+        <div class="dup-cift-baslik">
+          <span class="dup-tip-rozet dup-tip-<%= c.tip %>"><%= c.tip === 'metin' ? 'CEVAP FARKLI' : c.tip.toUpperCase() %></span>
+          <% if (c.benzerlik < 100) { %><span style="font-size:11px; color:#888;">%<%= c.benzerlik %> benzerlik</span><% } %>
+          <span class="dup-sen-rozet dup-sen-<%= c.senaryo %>"><%= c.senaryo === 'cakisma' ? '⚠️ ÇAKIŞMA (' + c.cakisan + ' kişi ikisini de çözmüş)' : c.senaryo === 'biri_bos' ? '🟢 BİRİ BOŞ' : c.senaryo === 'ikisi_de_bos' ? '⚪ İKİSİ DE BOŞ' : '🟡 AYRI KULLANICILAR' %></span>
+        </div>
+        <div class="dup-soru-cifti">
+          <% [c.a, c.b].forEach(function(m, i) { %>
+            <div class="dup-soru-kutu">
+              <button type="button" class="eg-sil" data-id="<%= m._id %>" data-no="<%= m.egzersizNo || '?' %>" data-n="<%= i ? c.bSayi : c.aSayi %>">SİL</button>
+              <h4>Egzersiz #<%= m.egzersizNo || '?' %></h4>
+              <div class="meta"><%= m.sinif %>. Sınıf · <%= m.ders || '-' %> · <%= m.konu %> · <%= m.durum === 'taslak' ? 'Taslak' : 'Yayında' %> · <b><%= i ? c.bSayi : c.aSayi %> kullanıcı çözmüş</b></div>
+              <% if (m.yonerge) { %><div class="metin"><%= m.yonerge %></div><% } %>
+              <% if (m.gorsel) { %><img src="<%= m.gorsel %>" alt="" style="max-width:100%; max-height:120px; display:block; margin-bottom:8px; border-radius:6px;"><% } %>
+              <div><% m.parcalar.forEach(function(p) { %><% if (p.k != null) { %><span class="eg-k"><%= String(p.k).split('|').join(' / ') %></span><% } else { %><span class="<%= m.duzen === 'dizi' ? 'eg-h' : '' %>"> <%= p.v %> </span><% } %><% }); %></div>
+            </div>
+          <% }); %>
+        </div>
+      </div>
+    <% }); %>
+  </div>
+</div>
+<script>
+document.querySelectorAll('.eg-sil').forEach(function (b) { b.addEventListener('click', function () {
+  var n = +b.getAttribute('data-n');
+  if (!confirm('#' + b.getAttribute('data-no') + ' egzersiz silinecek.' + (n ? ' Bunu ' + n + ' öğrenci çözmüş; kalan kopya onlara yeniden gelebilir.' : '') + ' Emin misin?')) return;
+  b.disabled = true;
+  fetch('/admin/egzersiz/sil', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [b.getAttribute('data-id')] }) })
+    .then(function (r) { return r.json().then(function (v) { if (!r.ok) throw new Error(v.hata || 'Silinemedi'); location.reload(); }); })
+    .catch(function (e) { b.disabled = false; alert(e.message); });
+}); });
+</script>
+</body>
+</html>

@@ -72,7 +72,7 @@ function ustBilgi(b) {
 // v5.0.8.2: gorsel linki — yalniz http(s) adresi
 function gorselTemiz(v) { v = String(v == null ? '' : v).trim(); return /^https?:\/\/\S+$/i.test(v) ? v.slice(0, 500) : ''; }
 function maddeJson(m) {
-    return { _id: String(m._id), sinif: m.sinif, ders: m.ders, konu: m.konu, yonerge: m.yonerge, duzen: m.duzen, gorsel: m.gorsel || '',
+    return { _id: String(m._id), egzersizNo: m.egzersizNo || null, sinif: m.sinif, ders: m.ders, konu: m.konu, yonerge: m.yonerge, duzen: m.duzen, gorsel: m.gorsel || '',
              parcalar: (m.parcalar || []).map(p => (p.k != null ? { k: p.k } : { v: p.v })),
              baslangicKademe: m.baslangicKademe || 1, durum: m.durum || 'yayinda', satir: ayristir.satiraCevir(m),
              zorluk: (typeof m.zorluk === 'number') ? m.zorluk : null, ist: m.ist || null };
@@ -82,6 +82,7 @@ function maddeJson(m) {
 router.get('/admin/egzersiz', async (req, res) => {
     if (!adminKontrol(req, res)) return;
     try {
+        try { await require('../services/egzersizNo').numaralariTamamla(); } catch (e) { console.warn('[egzersizNo]', e.message); } // v5.0.13.2
         const maddeler = await Egzersiz.find({}).sort({ sinif: 1, konu: 1, baslangicKademe: 1, olusturma: 1 }).lean();
         const sayim = await EgzersizKaydi.aggregate([{ $group: { _id: '$egzersizId', n: { $sum: 1 }, d: { $sum: { $cond: ['$tamDogru', 1, 0] } } } }]);
         const ist = {}; sayim.forEach(s => { ist[String(s._id)] = { n: s.n, d: s.d }; });
@@ -104,9 +105,37 @@ router.post('/admin/egzersiz/kaydet', async (req, res) => {
         if (!sonuc.length) return res.status(400).json({ hata: 'Kaydedilecek madde yok.' });
         if (sonuc.length > 500) return res.status(400).json({ hata: 'Tek seferde en çok 500 madde.' });
         const docs = sonuc.map((r, i) => Object.assign({}, u, { duzen: r.duzen, parcalar: r.parcalar, gorsel: r.gorsel || '', olusturma: new Date(Date.now() + i) }));
-        await Egzersiz.insertMany(docs);
+        // v5.0.13.2: numara eklerken verilir (Sorular'daki bosSoruNo ile ayni kural)
+        const _en = require('../services/egzersizNo');
+        await _en.sirayla(async function () { const nolar = await _en.bosEgzersizNo(docs.length); docs.forEach(function (d, i) { d.egzersizNo = nolar[i]; }); await Egzersiz.insertMany(docs); });
         res.json({ ok: true, eklenen: docs.length });
     } catch (e) { console.error('[egzersiz kaydet]', e.message); res.status(500).json({ hata: e.message }); }
+});
+
+// v5.0.13.4: TEKRAR EDEN EGZERSIZLER — Sorular > Tekrar Eden Sorular (/admin/duplicate-sorular) karsiligi
+router.get('/admin/egzersiz/tekrar-eden', async (req, res) => {
+    if (!adminKontrol(req, res)) return;
+    try {
+        const { tekrarBul } = require('../services/egzersizTekrar');
+        const filDers = String(req.query.ders || '');
+        const benzerlikEsigi = Math.max(0.5, Math.min(1, parseFloat(req.query.esik) || 0.85));
+        const maddeler = (await Egzersiz.find({}).lean()).sort((a, b) => (a.egzersizNo || 0) - (b.egzersizNo || 0)); // kucuk No solda
+        const ciftler = tekrarBul(filDers ? maddeler.filter(m => m.ders === filDers) : maddeler, { benzerlikEsigi });
+        const idler = [...new Set([].concat(...ciftler.map(c => [String(c.a._id), String(c.b._id)])))];
+        const kayitlar = idler.length ? await EgzersizKaydi.find({ egzersizId: { $in: idler } }, 'egzersizId kullaniciAdi').lean() : [];
+        const cozen = {};
+        kayitlar.forEach(k => { const id = String(k.egzersizId); (cozen[id] = cozen[id] || new Set()).add(k.kullaniciAdi); });
+        const bos = new Set();
+        res.render('admin-egzersiz-tekrar', {
+            ciftler: ciftler.map(c => {
+                const ua = cozen[String(c.a._id)] || bos, ub = cozen[String(c.b._id)] || bos;
+                const cakisan = [...ua].filter(u => ub.has(u)).length;
+                return { a: maddeJson(c.a), b: maddeJson(c.b), tip: c.tip, benzerlik: c.benzerlik, aSayi: ua.size, bSayi: ub.size, cakisan,
+                         senaryo: cakisan ? 'cakisma' : (!ua.size && !ub.size) ? 'ikisi_de_bos' : (!ua.size || !ub.size) ? 'biri_bos' : 'ayri_kullanicilar' };
+            }),
+            toplam: maddeler.length, tumDersler: [...new Set(maddeler.map(m => m.ders).filter(Boolean))].sort(), filDers, benzerlikEsigi
+        });
+    } catch (e) { console.error('[egzersiz tekrar]', e.message); res.status(500).send('Hata: ' + e.message); }
 });
 
 // v5.0.9.2: EGZERSIZ ZORLUK RAPORU (coktan secmeli zorluk raporundan ayri)
@@ -419,7 +448,8 @@ router.post('/admin/egzersiz-pdf/bekleyen/:id/kaydet/:i', async (req, res) => {
         }
         let yeni;
         try {
-            yeni = await Egzersiz.create(Object.assign({}, u, { yonerge: m.yonerge || u.yonerge, duzen: r.duzen, parcalar: r.parcalar, gorsel: m.gorsel }));
+            const _en = require('../services/egzersizNo'); // v5.0.13.2: numara eklerken verilir
+            yeni = await _en.sirayla(async function () { const [egzersizNo] = await _en.bosEgzersizNo(1); return Egzersiz.create(Object.assign({}, u, { egzersizNo, yonerge: m.yonerge || u.yonerge, duzen: r.duzen, parcalar: r.parcalar, gorsel: m.gorsel })); });
         } catch (e) {
             await BekleyenPdf.updateOne({ _id: id }, { $set: { [yol + '._durum']: 'bekliyor' } });
             throw e;

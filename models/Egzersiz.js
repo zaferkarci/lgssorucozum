@@ -5,6 +5,8 @@ const mongoose = require('mongoose');
 //   duzen 'satir' : metin ve kutular yan yana (36 ÷ 4 = [ ])
 //   parcalar: { v: 'verilen metin' } ya da { k: 'kabul edilen cevap(lar), | ile' }
 const EgzersizSchema = new mongoose.Schema({
+    // v5.0.13.2: sira numarasi (1, 2, 3 ...) — Sorular'daki soruNo kurali (services/egzersizNo.js): en kucuk bos numara, silinen numara tekrar kullanilir
+    egzersizNo: { type: Number, unique: true, sparse: true, index: true },
     sinif:    { type: String, index: true },
     ders:     { type: String, default: 'Matematik' },
     konu:     { type: String, index: true },
